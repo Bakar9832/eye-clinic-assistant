@@ -28,7 +28,7 @@ export function Step({ id, number, title, children }: { id: string; number: numb
   return (
     <section aria-labelledby={id} className="space-y-4">
       <h2 id={id} className="flex items-center gap-3 text-xl">
-        <span aria-hidden className="grid size-9 place-items-center rounded-full bg-ink font-semibold text-white">
+        <span aria-hidden className="grid size-9 place-items-center rounded-full bg-accent font-semibold text-white">
           {number}
         </span>
         {title}
@@ -66,7 +66,7 @@ export function Choice({
       disabled={disabled}
       onClick={onSelect}
       className={`relative min-h-12 rounded-lg border-2 px-4 py-3 text-left ${
-        selected ? 'border-ink bg-ink text-white' : 'border-line bg-white text-ink'
+        selected ? 'border-accent bg-accent text-white' : 'border-line bg-white text-ink'
       } disabled:cursor-not-allowed disabled:border-line disabled:bg-surface disabled:text-ink-muted ${className}`}
     >
       {selected && <Check aria-hidden className="absolute top-3 right-3 size-5" strokeWidth={3} />}
@@ -221,7 +221,7 @@ export function WeekStrip({
       <button
         type="button"
         onClick={onLater}
-        className="flex min-h-12 shrink-0 items-center justify-center gap-1 rounded-lg border-2 border-line px-3 text-ink sm:flex-col"
+        className="flex min-h-12 shrink-0 items-center justify-center gap-1 rounded-lg border-2 border-line bg-white px-3 text-ink sm:flex-col"
       >
         <span className="sm:order-last">Later</span>
         <ChevronRight aria-hidden className="size-5 max-sm:rotate-90" />

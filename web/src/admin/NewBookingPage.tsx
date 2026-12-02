@@ -110,7 +110,7 @@ export function NewBookingPage() {
           )}
         </label>
         {!patient && patients.data && (
-          <ul className="rounded border bg-white">
+          <ul className="divide-y divide-line rounded-lg border border-line bg-white shadow-md">
             {patients.data.length === 0 && <li className="p-2 text-sm text-slate-500">No patients found.</li>}
             {patients.data.map((p) => (
               <li key={p.id}>
@@ -123,7 +123,7 @@ export function NewBookingPage() {
         )}
       </section>
 
-      <form onSubmit={submit} aria-label="Booking details" className="space-y-3">
+      <form onSubmit={submit} aria-label="Booking details" className="card space-y-3 p-5">
         <div className="flex flex-wrap gap-3 text-sm">
           <label>
             Type
@@ -155,13 +155,13 @@ export function NewBookingPage() {
             <input type="time" aria-label="Time" required value={time} onChange={(e) => setTime(e.target.value)} className="ml-2 rounded-lg border border-line px-3 py-1.5 bg-white" />
           </label>
         </div>
-        <button disabled={!patient || busy} className="px-3 py-1.5 rounded-lg bg-ink font-medium text-white hover:bg-slate-800 disabled:bg-slate-200 disabled:text-slate-400">
+        <button disabled={!patient || busy} className="px-3 py-1.5 rounded-lg bg-accent font-medium text-white hover:bg-accent-hover disabled:bg-slate-200 disabled:text-slate-400">
           Book
         </button>
       </form>
 
       {warnings && (
-        <section aria-label="Override needed" className="space-y-2 rounded border border-amber-300 bg-amber-50 p-3">
+        <section aria-label="Override needed" className="space-y-2 rounded-lg border border-amber-300 bg-warning-soft p-4">
           <p className="font-medium">This time breaks the usual rules:</p>
           <ul className="list-disc pl-5 text-sm">
             {warnings.map((w) => (

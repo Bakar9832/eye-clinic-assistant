@@ -33,10 +33,10 @@ export function HandoffsPage() {
   return (
     <div className="space-y-4">
       <h1 className="text-2xl">Handoffs</h1>
-      {handoffs.data?.length === 0 && <p className="rounded-lg border border-dashed border-line p-6 text-center text-ink-muted">Nothing waiting. New questions and call-back requests appear here.</p>}
+      {handoffs.data?.length === 0 && <p className="rounded-xl border border-dashed border-slate-300 bg-white p-6 text-center text-ink-muted">Nothing waiting. New questions and call-back requests appear here.</p>}
       <ul className="space-y-2">
         {handoffs.data?.map((h) => (
-          <li key={h.id} aria-label={`${KIND[h.kind].label} ${h.patient?.fullName ?? 'Guest'}`} className={`rounded-lg border bg-white p-3 ${h.kind === 'URGENT' ? 'border-red-300' : ''}`}>
+          <li key={h.id} aria-label={`${KIND[h.kind].label} ${h.patient?.fullName ?? 'Guest'}`} className={`rounded-xl border bg-white p-4 shadow-sm ${h.kind === 'URGENT' ? 'border-red-300' : ''}`}>
             <div className="flex flex-wrap items-baseline gap-x-3 text-sm text-slate-500">
               <span className={`rounded-md px-2 py-0.5 text-xs font-medium ${KIND[h.kind].style}`}>{KIND[h.kind].label}</span>
               <span>{clinic ? clinicTime(h.createdAt, clinic.timezone, 'ccc d LLL h:mm a') : ''}</span>

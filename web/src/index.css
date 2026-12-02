@@ -15,25 +15,29 @@
 }
 
 /*
- * The design tokens: one set for the whole app.
- * - Semantic names for new work: surface, line, ink, ink-muted, accent, danger, warning.
- * - Tailwind's slate scale and the old brand scale are pointed at the same neutrals and the
- *   one teal accent, so existing classes follow the system too.
- * Contrast on white: ink 19.8:1, ink-muted 7.8:1, slate-500 4.7:1, accent 5.5:1 (all WCAG AA).
+ * The design tokens: one set for the whole app ("soft clinical").
+ * - A very light grey-blue page, white cards and panels, one clinical-blue accent.
+ * - Tailwind's slate scale and the old brand scale point at the same palette, so existing
+ *   classes follow the system too.
+ * Contrast (checked by src/theme.test.tsx): ink 16.8:1 on the page, ink-muted 7.1:1,
+ * slate-500 4.8:1 on the page, accent 6.7:1 on white, white on accent 6.7:1 (all WCAG AA).
  */
 @theme {
   --font-sans: 'Geist', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-mono: 'Geist Mono', ui-monospace, 'SFMono-Regular', Consolas, monospace;
 
-  /* Surfaces, lines and text */
-  --color-surface: #fafafa;
-  --color-line: #e5e5e5;
-  --color-ink: #0a0a0a;
-  --color-ink-muted: #525252;
+  /* Page, surfaces, lines and text */
+  --color-page: #f6f8fb;
+  --color-surface: #f8fafc;
+  --color-line: #e2e8f0;
+  --color-ink: #0f172a;
+  --color-ink-muted: #475569;
 
-  /* The one accent: links, focus rings, selected states, status dots */
-  --color-accent: #0f766e;
-  --color-accent-soft: #f0fdfa;
+  /* The one accent: primary buttons, links, focus rings, selected states */
+  --color-accent: #1d4ed8;
+  --color-accent-hover: #1e40af;
+  --color-accent-soft: #eff6ff;
+  --color-accent-line: #bfdbfe;
 
   /* Status: urgent and warning states only */
   --color-danger: #b91c1c;
@@ -41,33 +45,35 @@
   --color-warning: #b45309;
   --color-warning-soft: #fffbeb;
   --color-success: #15803d;
+  --color-success-soft: #f0fdf4;
 
-  /* Neutral greys (Tailwind's neutral values) under the slate names the components use */
-  --color-slate-50: #fafafa;
-  --color-slate-100: #f5f5f5;
-  --color-slate-200: #e5e5e5;
-  --color-slate-300: #d4d4d4;
-  --color-slate-400: #a3a3a3;
-  --color-slate-500: #737373;
-  --color-slate-600: #525252;
-  --color-slate-700: #404040;
-  --color-slate-800: #262626;
-  --color-slate-900: #171717;
+  /* Tailwind's slate greys (cool, to sit with the blue) */
+  --color-slate-50: #f8fafc;
+  --color-slate-100: #f1f5f9;
+  --color-slate-200: #e2e8f0;
+  --color-slate-300: #cbd5e1;
+  --color-slate-400: #94a3b8;
+  --color-slate-500: #5f6f86; /* a shade darker than Tailwind's, for 4.5:1 on the page */
+  --color-slate-600: #475569;
+  --color-slate-700: #334155;
+  --color-slate-800: #1e293b;
+  --color-slate-900: #0f172a;
 
-  /* The old brand teal, now the accent's family */
-  --color-brand-50: #f0fdfa;
-  --color-brand-100: #ccfbf1;
-  --color-brand-600: #0f766e;
-  --color-brand-700: #115e59;
-  --color-brand-800: #134e4a;
+  /* The old brand scale, now the accent's family */
+  --color-brand-50: #eff6ff;
+  --color-brand-100: #dbeafe;
+  --color-brand-600: #1d4ed8;
+  --color-brand-700: #1e40af;
+  --color-brand-800: #1e3a8a;
 
-  /* 8px corners everywhere a component asks for large rounding */
-  --radius-lg: 0.5rem;
-  --radius-xl: 0.5rem;
-  --radius-2xl: 0.5rem;
+  /* Corners: 10px controls, 14px cards */
+  --radius-lg: 0.625rem;
+  --radius-xl: 0.875rem;
+  --radius-2xl: 1rem;
 
-  /* Almost no shadows */
-  --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.04);
+  /* Soft, low shadows: cards lift off the page without looking heavy */
+  --shadow-sm: 0 1px 2px 0 rgb(15 23 42 / 0.04), 0 1px 3px 0 rgb(15 23 42 / 0.04);
+  --shadow-md: 0 4px 12px -2px rgb(15 23 42 / 0.08), 0 2px 4px -2px rgb(15 23 42 / 0.04);
 }
 
 /* Text grows with the window: 16px on a laptop, up to 20px on a large monitor. Every
@@ -77,7 +83,7 @@ html {
 }
 
 body {
-  @apply bg-white font-sans text-ink antialiased;
+  @apply bg-page font-sans text-ink antialiased;
 }
 
 @layer base {
@@ -86,6 +92,13 @@ body {
   ::before,
   ::after {
     border-color: var(--color-line);
+  }
+
+  /* Form fields are white on the tinted page unless a component says otherwise. */
+  input:not([type='checkbox']):not([type='radio']),
+  select,
+  textarea {
+    background-color: #fff;
   }
 
   /* Placeholders at 4.7:1 (Tailwind's default grey is lighter). */
@@ -129,5 +142,18 @@ body {
       animation: none !important;
       scroll-behavior: auto !important;
     }
+  }
+}
+
+/* Shared building blocks, so every page uses the same card and button. */
+@layer components {
+  .card {
+    @apply rounded-xl border border-line bg-white shadow-sm;
+  }
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-accent px-4 py-2 font-medium text-white shadow-sm hover:bg-accent-hover disabled:bg-slate-200 disabled:text-slate-500 disabled:shadow-none;
+  }
+  .btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-line bg-white px-4 py-2 font-medium text-ink shadow-sm hover:border-slate-300 hover:bg-slate-50 disabled:opacity-50;
   }
 }
