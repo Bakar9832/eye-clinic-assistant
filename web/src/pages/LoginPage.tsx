@@ -10,7 +10,7 @@ const TITLES: Record<Mode, string> = { login: 'Log in', signup: 'Create account'
 const PASSWORD_MIN = 8;
 
 const inputClass = 'mt-1 w-full rounded-lg border border-line bg-white px-3 py-2';
-const primaryClass = 'w-full rounded-lg bg-ink py-2.5 font-medium text-white hover:bg-slate-800 disabled:bg-slate-200 disabled:text-slate-400';
+const primaryClass = 'w-full rounded-lg bg-accent py-2.5 font-medium text-white hover:bg-accent-hover disabled:bg-slate-200 disabled:text-slate-400';
 const linkClass = 'text-sm text-accent underline-offset-2 hover:underline';
 
 /**
@@ -103,7 +103,7 @@ export function LoginPage() {
   );
 
   return (
-    <div className="mx-auto mt-4 max-w-sm space-y-6 rounded-lg border border-line p-6 sm:mt-10 sm:p-8">
+    <div className="card mx-auto mt-4 max-w-sm space-y-6 p-6 shadow-md sm:mt-10 sm:p-8">
       <h1 className="text-2xl">{TITLES[mode]}</h1>
 
       {mode === 'login' && (

@@ -12,7 +12,7 @@ import { TimeText } from './TimeText';
  */
 export function DoctorNoteCard({ card }: { card: Extract<Card, { type: 'doctor_note' }> }) {
   return (
-    <section aria-label="Doctor's note" className="rounded-lg border border-line bg-white p-4">
+    <section aria-label="Doctor's note" className="card border-l-4 border-l-accent p-4">
       <header className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
         <h3 className="text-ink">Note from {card.doctorName}</h3>
         <span className="text-sm text-slate-500">
@@ -36,9 +36,9 @@ export function DoctorNoteCard({ card }: { card: Extract<Card, { type: 'doctor_n
 
 export function TicketCard({ card }: { card: Extract<Card, { type: 'ticket' }> }) {
   return (
-    <section aria-label="Booking ticket" className="rounded-lg border border-line bg-white p-4">
+    <section aria-label="Booking ticket" className="card p-4">
       <p className="text-sm text-slate-500">Booking reference</p>
-      <p className="font-mono text-xl font-semibold tracking-wider text-ink">{card.reference}</p>
+      <p className="font-mono text-xl font-semibold tracking-wider text-accent">{card.reference}</p>
       <p className="mt-2">
         <TimeText iso={card.start} />
         {card.doctor && <span> with {card.doctor}</span>}
@@ -84,7 +84,7 @@ export function DobCard({ onVerified }: { onVerified: () => void }) {
   if (done) return <p className="text-sm text-success">Date of birth confirmed.</p>;
 
   return (
-    <form onSubmit={submit} aria-label="Confirm your date of birth" className="rounded-lg border border-line bg-white p-4">
+    <form onSubmit={submit} aria-label="Confirm your date of birth" className="card p-4">
       <p className="mb-2 font-medium">Confirm your date of birth to see results</p>
       <p className="mb-3 text-xs text-slate-500">This goes straight to the clinic, not to the chat assistant.</p>
       <div className="flex flex-wrap gap-2">
@@ -94,9 +94,9 @@ export function DobCard({ onVerified }: { onVerified: () => void }) {
           required
           value={dob}
           onChange={(e) => setDob(e.target.value)}
-          className="rounded-lg border border-line px-3 py-1.5 tabular-nums"
+          className="rounded-lg border border-line bg-white px-3 py-1.5 tabular-nums"
         />
-        <button disabled={busy || !dob} className="rounded-lg bg-ink px-3.5 py-1.5 font-medium text-white hover:bg-slate-800 disabled:bg-slate-200 disabled:text-slate-400">
+        <button disabled={busy || !dob} className="btn-primary px-3.5 py-1.5">
           Confirm
         </button>
       </div>
@@ -114,7 +114,7 @@ export type Offer = Extract<Card, { type: 'booking_offer' }>;
  */
 function BookingOfferCard({ card, actions }: { card: Offer; actions: OfferActions }) {
   return (
-    <section aria-label="Booking offer" className="rounded-lg border border-line bg-white p-4">
+    <section aria-label="Booking offer" className="card p-4">
       <p className="font-medium text-ink">{card.typeName}</p>
       <p className="mt-1">
         <TimeText iso={card.start} />
@@ -124,14 +124,14 @@ function BookingOfferCard({ card, actions }: { card: Offer; actions: OfferAction
         <button
           disabled={!actions.active}
           onClick={() => actions.onConfirm(card)}
-          className="rounded-lg bg-ink px-3.5 py-1.5 font-medium text-white hover:bg-slate-800 disabled:bg-slate-200 disabled:text-slate-400"
+          className="btn-primary px-3.5 py-1.5"
         >
           Confirm
         </button>
         <button
           disabled={!actions.active}
           onClick={actions.onOtherTime}
-          className="rounded-lg border border-line px-3.5 py-1.5 text-ink hover:border-slate-400 disabled:opacity-50"
+          className="btn-secondary px-3.5 py-1.5"
         >
           Choose another time
         </button>
@@ -150,10 +150,10 @@ interface OfferActions {
 /** A stalled chat: one click asks the clinic to call back (logged in), or explains how (guest). */
 function CallbackOfferCard({ card, active, onRequest }: { card: Extract<Card, { type: 'callback_offer' }>; active: boolean; onRequest: () => void }) {
   return (
-    <section aria-label="Call back offer" className="space-y-2 rounded-lg border border-line bg-white p-4">
+    <section aria-label="Call back offer" className="card space-y-2 p-4">
       <p className="font-medium text-ink">Would it be easier to talk to someone?</p>
       {card.loggedIn ? (
-        <button onClick={onRequest} disabled={!active} className="rounded-lg bg-ink px-3.5 py-1.5 font-medium text-white hover:bg-slate-800 disabled:bg-slate-200 disabled:text-slate-400">
+        <button onClick={onRequest} disabled={!active} className="btn-primary px-3.5 py-1.5">
           Request a call back
         </button>
       ) : (
@@ -182,7 +182,7 @@ function SlotChoicesCard({
   onPick: (offer: Offer) => void;
 }) {
   return (
-    <section aria-label="Free times" className="space-y-3 rounded-lg border border-line bg-white p-4">
+    <section aria-label="Free times" className="card space-y-3 p-4">
       <p className="text-sm text-ink-muted">{card.typeName}: tap a time to book it</p>
       <div className="flex flex-wrap gap-2">
         {card.slots.map((s) => (
@@ -190,7 +190,7 @@ function SlotChoicesCard({
             key={s.start}
             onClick={() => onPick({ type: 'booking_offer', typeCode: card.typeCode, typeName: card.typeName, start: s.start, doctorId: s.doctorId, doctor: s.doctor })}
             disabled={!active}
-            className="rounded-full border border-line px-3.5 py-1.5 text-left text-ink hover:border-accent hover:text-accent disabled:opacity-50"
+            className="rounded-full border border-accent-line bg-accent-soft px-3.5 py-1.5 text-left font-medium text-accent hover:border-accent hover:bg-white disabled:opacity-50"
           >
             <TimeText iso={s.start} />
             {s.doctor && <span className="block text-xs text-ink-muted">{s.doctor}</span>}

@@ -13,7 +13,7 @@ import { DoctorPicker, PrepNote, Step, TimeGrid, TimeGridSkeleton, VisitTypePick
 
 const DEFAULT_TYPE = 'ROUTINE_EYE_TEST';
 // Disabled: dark grey on light grey (7.2:1), readable for this audience, not just faded.
-const primary = 'min-h-12 rounded-lg bg-ink px-6 font-semibold text-white hover:bg-slate-800 disabled:bg-slate-100 disabled:text-ink-muted';
+const primary = 'min-h-12 rounded-lg bg-accent px-6 font-semibold text-white hover:bg-accent-hover disabled:bg-slate-100 disabled:text-ink-muted';
 
 /**
  * Book: one decision at a time (visit, doctor, day, time), then Confirm. The choice lives
@@ -148,7 +148,7 @@ export function CalendarPage() {
       </Step>
 
       {soonest && withTimes[0] && (
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border-2 border-ink p-5">
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border-2 border-accent p-5">
           <p>
             <span className="font-semibold">Soonest available: </span>
             <TimeText iso={soonest.start} />
@@ -178,7 +178,7 @@ export function CalendarPage() {
           </div>
         )}
         {emptyWeek && (
-          <div className="flex flex-wrap items-center gap-3 rounded-lg border border-dashed border-line p-5">
+          <div className="flex flex-wrap items-center gap-3 rounded-xl border border-dashed border-slate-300 bg-white p-5">
             <span>No free times this week, try later.</span>
             <button type="button" onClick={() => moveWeek(1)} className={primary}>
               Later
@@ -204,7 +204,7 @@ export function CalendarPage() {
       {chosen && needsDetails && <ProfileForm />}
 
       {/* -bottom-6 + extra bottom padding: covers the page area's own padding, so nothing shows beneath the bar. */}
-      <div className="sticky -bottom-6 z-10 -mx-1 flex flex-wrap items-center justify-between gap-4 rounded-t-lg border-2 border-b-0 border-ink bg-white px-5 pt-4 pb-10">
+      <div className="sticky -bottom-6 z-10 -mx-1 flex flex-wrap items-center justify-between gap-4 rounded-t-lg border-2 border-b-0 border-accent bg-white px-5 pt-4 pb-10">
         <p aria-live="polite" className="min-w-0">
           {chosen && type ? (
             <>
