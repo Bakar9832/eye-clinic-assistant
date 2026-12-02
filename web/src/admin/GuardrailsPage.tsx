@@ -52,10 +52,10 @@ export function GuardrailsPage() {
         </label>
       </div>
       <p className="text-sm text-slate-600">Refused or blocked patient actions and other flags, newest first.</p>
-      {events.data?.length === 0 && <p className="rounded-lg border border-dashed border-line p-6 text-center text-ink-muted">Nothing logged. Refused bookings and flags will appear here.</p>}
+      {events.data?.length === 0 && <p className="rounded-xl border border-dashed border-slate-300 bg-white p-6 text-center text-ink-muted">Nothing logged. Refused bookings and flags will appear here.</p>}
       <ul className="space-y-2">
         {events.data?.map((e) => (
-          <li key={e.id} aria-label={`${KINDS[e.kind].label} ${e.patient?.fullName ?? 'Guest'}`} className="rounded-lg border border-line bg-white p-4">
+          <li key={e.id} aria-label={`${KINDS[e.kind].label} ${e.patient?.fullName ?? 'Guest'}`} className="card p-4">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
               <span className={`rounded-md px-2 py-0.5 font-medium ${KINDS[e.kind].style}`}>{KINDS[e.kind].label}</span>
               {e.repeated && <span className="rounded bg-amber-600 px-2 py-0.5 font-medium text-white">Repeated</span>}

@@ -36,7 +36,7 @@ export function GlassesPage() {
       {waiting.data?.length === 0 && <p className="text-slate-500">No glasses waiting.</p>}
       <ul className="space-y-2">
         {waiting.data?.map((g) => (
-          <li key={g.appointmentId} className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border bg-white p-3">
+          <li key={g.appointmentId} className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border bg-white p-4 shadow-sm">
             <span className="font-medium">{g.patient.fullName ?? '(no name)'}</span>
             <span className="text-sm text-slate-500">
               Exam {clinic ? clinicTime(g.examDate, clinic.timezone, 'd LLL yyyy') : ''} · {g.doctor} · {g.reference}

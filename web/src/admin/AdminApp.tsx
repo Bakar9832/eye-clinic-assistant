@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { NavLink, Navigate, Outlet, Route, Routes, useNavigate } from 'react-router';
 import { api } from '../api/client';
 import { useApp } from '../app-context';
+import { LogoMark } from '../components/LogoMark';
 import { AdminLoginPage } from './AdminLoginPage';
 import { GlassesPage } from './GlassesPage';
 import { GuardrailsPage } from './GuardrailsPage';
@@ -57,28 +58,29 @@ function AdminLayout() {
   }
 
   return (
-    <div className="min-h-screen bg-white">
-      <header className="border-b border-line">
-        <div className="mx-auto flex h-14 max-w-5xl items-center gap-3 px-4">
+    <div className="min-h-screen bg-page">
+      <header className="border-b border-line bg-white">
+        <div className="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4">
+          <LogoMark />
           <span className="font-semibold tracking-tight whitespace-nowrap text-ink">{clinic?.name ?? 'Clinic'}</span>
-          <span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-ink-muted">Staff</span>
+          <span className="rounded-full border border-accent-line bg-accent-soft px-2.5 py-0.5 text-xs font-medium text-accent">Staff</span>
           <span className="ml-auto flex items-center gap-3 text-sm">
             <span className="hidden text-ink sm:inline">
               {staff.displayName} <span className="text-ink-muted">· {staff.role.toLowerCase()}</span>
             </span>
-            <button onClick={logout} className="rounded-lg px-2.5 py-1.5 text-ink-muted hover:bg-slate-100 hover:text-ink">
+            <button onClick={logout} className="btn-secondary px-3 py-1.5">
               Log out
             </button>
           </span>
         </div>
-        <nav className="mx-auto flex max-w-5xl gap-1 overflow-x-auto px-3 pb-2">
+        <nav className="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-3 pb-2">
           {SECTIONS.filter((s) => s.roles.includes(staff.role)).map((s) => (
             <NavLink
               key={s.to}
               to={s.to}
               end
               className={({ isActive }) =>
-                `rounded-lg px-3 py-1.5 text-sm whitespace-nowrap ${isActive ? 'bg-slate-100 font-medium text-ink' : 'text-ink-muted hover:bg-slate-50 hover:text-ink'}`
+                `rounded-lg px-3 py-1.5 text-sm whitespace-nowrap ${isActive ? 'bg-accent-soft font-medium text-accent' : 'text-ink-muted hover:bg-slate-100 hover:text-ink'}`
               }
             >
               {s.label}
@@ -86,7 +88,7 @@ function AdminLayout() {
           ))}
         </nav>
       </header>
-      <main className="mx-auto max-w-5xl px-4 py-8">
+      <main className="mx-auto max-w-6xl px-4 py-8">
         <Outlet />
       </main>
     </div>

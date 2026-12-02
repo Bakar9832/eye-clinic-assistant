@@ -29,8 +29,8 @@ export function SchedulePage() {
         <span className="text-sm text-slate-500">Times in clinic time ({clinic.timezone})</span>
       </div>
 
-      {schedule.data?.appointments.length === 0 && <p className="rounded-lg border border-dashed border-line p-6 text-center text-ink-muted">No appointments on this day.</p>}
-      <ul className="divide-y divide-line rounded-lg border border-line bg-white">
+      {schedule.data?.appointments.length === 0 && <p className="rounded-xl border border-dashed border-slate-300 bg-white p-6 text-center text-ink-muted">No appointments on this day.</p>}
+      <ul className="divide-y divide-line card">
         {schedule.data?.appointments.map((a) => {
           const canRecord = staff?.role === 'DOCTOR' && a.examinedByMe && a.status === 'BOOKED' && Date.parse(a.start) <= now;
           const canCorrect = staff?.role === 'DOCTOR' && a.examinedByMe && a.hasOutcome;
@@ -111,7 +111,7 @@ function OutcomeEditor({ appointmentId, day, existing = false }: { appointmentId
   }
 
   return (
-    <form onSubmit={submit} aria-label={existing ? 'Correct outcome' : 'Record outcome'} className="space-y-3 rounded-lg border border-line bg-surface p-4">
+    <form onSubmit={submit} aria-label={existing ? 'Correct outcome' : 'Record outcome'} className="space-y-3 rounded-lg border border-accent-line bg-accent-soft p-4">
       <label className="block text-sm">
         Outcome
         <select aria-label="Outcome" required value={shownCode} onChange={(e) => setCode(e.target.value as OutcomeCode)} className="ml-2 rounded-lg border border-line bg-white px-3 py-1.5">
@@ -141,7 +141,7 @@ function OutcomeEditor({ appointmentId, day, existing = false }: { appointmentId
         </span>
       </label>
       <div className="flex gap-2">
-        <button disabled={save.isPending || !shownCode || !shownNote} className="px-3 py-1 text-sm rounded-lg bg-ink font-medium text-white hover:bg-slate-800 disabled:bg-slate-200 disabled:text-slate-400">
+        <button disabled={save.isPending || !shownCode || !shownNote} className="px-3 py-1 text-sm rounded-lg bg-accent font-medium text-white hover:bg-accent-hover disabled:bg-slate-200 disabled:text-slate-400">
           {existing ? 'Save correction' : 'Save outcome'}
         </button>
         <button type="button" onClick={() => setOpen(false)} className="text-sm text-slate-500">
