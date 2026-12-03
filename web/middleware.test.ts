@@ -1,4 +1,4 @@
-import middleware, { API_PATHS, config } from './middleware';
+import middleware, { API_PATHS, config, SIGNING_HEADER } from './middleware';
 
 /** What the middleware asks Vercel to forward: the request headers after its changes. */
 function forwarded(res: Response) {
@@ -10,10 +10,20 @@ const visit = (headers: Record<string, string> = {}) =>
   new Request('https://site.example/chat', { method: 'POST', headers: { 'x-real-ip': '203.0.113.7', ...headers } });
 
 describe('the edge middleware signs the visitor address for the API', () => {
-  it('VI1. with the secret set: forwards the visitor address and the secret, and keeps the URL', () => {
+  it('VI1. with the secret set: forwards the visitor address and the secret, and carries on (no rewrite)', () => {
     const res = middleware(visit(), { PROXY_SHARED_SECRET: 's3cret' });
     expect(forwarded(res)).toMatchObject({ 'x-visitor-ip': '203.0.113.7', 'x-proxy-secret': 's3cret' });
-    expect(res.headers.get('x-middleware-rewrite')).toBe('https://site.example/chat');
+    expect(res.headers.get('x-middleware-next')).toBe('1');
+    expect(res.headers.get('x-middleware-rewrite')).toBeNull();
+  });
+
+  it('VI5. the response says whether the request was signed, and never carries the secret', () => {
+    const on = middleware(visit(), { PROXY_SHARED_SECRET: 's3cret' });
+    expect(on.headers.get(SIGNING_HEADER)).toBe('on');
+    expect(middleware(visit(), {}).headers.get(SIGNING_HEADER)).toBe('off');
+    // Only the forwarded-request copy holds the secret; no plain response header does.
+    const plain = [...on.headers].filter(([k]) => !k.startsWith('x-middleware-request-'));
+    expect(plain.map(([, v]) => v).join(' ')).not.toContain('s3cret');
   });
 
   it('VI2. what a browser sends in those headers is thrown away, never passed on', () => {
