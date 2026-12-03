@@ -20,7 +20,9 @@ describe('the edge middleware signs the visitor address for the API', () => {
   it('VI5. the response says whether the request was signed, and never carries the secret', () => {
     const on = middleware(visit(), { PROXY_SHARED_SECRET: 's3cret' });
     expect(on.headers.get(SIGNING_HEADER)).toBe('on');
-    expect(middleware(visit(), {}).headers.get(SIGNING_HEADER)).toBe('off');
+    expect(middleware(visit(), {}).headers.get(SIGNING_HEADER)).toBe('off: no-secret');
+    const noAddress = new Request('https://site.example/chat', { method: 'POST' });
+    expect(middleware(noAddress, { PROXY_SHARED_SECRET: 's3cret' }).headers.get(SIGNING_HEADER)).toBe('off: no-address');
     // Only the forwarded-request copy holds the secret; no plain response header does.
     const plain = [...on.headers].filter(([k]) => !k.startsWith('x-middleware-request-'));
     expect(plain.map(([, v]) => v).join(' ')).not.toContain('s3cret');
