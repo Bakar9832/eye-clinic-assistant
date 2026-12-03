@@ -7,11 +7,16 @@ Browser ──► Vercel (web app; passes /auth /me /chat /clinic /availability 
             Render: eye-clinic-api (NestJS) ──► Supabase Postgres (session pooler)
                  │  ▲ MCP tools
                  ▼  │
-            Render: eye-clinic-agent (FastAPI) ──► Gemini API
+            Render: eye-clinic-agent-us (FastAPI, Oregon) ──► Gemini API
 ```
 
-Everything is in one region (Singapore) next to the database: a booking makes dozens of
-queries, and from Pakistan each round trip to Supabase takes about 200 ms.
+The API is in Singapore next to the database: a booking makes dozens of queries, and from
+Pakistan each round trip to Supabase takes about 200 ms. The agent is in **Oregon**: on
+2026-12-03 Gemini refused every request from the Singapore agent with 400 "User location is
+not supported for the API use" (Google places some of Render's Singapore addresses in a
+country it doesn't serve). Render can't move a service between regions, so the agent was
+recreated as `eye-clinic-agent-us` and the API's `AGENT_URL` pointed at it. The agent calls
+the API only a few times per turn, so the distance adds little.
 
 **Why Vercel passes API paths on instead of the browser calling Render directly:** the
 browser then sees one site, so the login cookies are first-party (`SameSite=Lax`, no CORS
@@ -59,7 +64,7 @@ email** (the SMTP settings below).
 ## 2. API and agent (Render)
 
 1. Render → **New → Blueprint** → connect the GitHub repo. Render reads `render.yaml` and
-   creates both services (`eye-clinic-api`, `eye-clinic-agent`) on the free plan.
+   creates both services (`eye-clinic-api`, `eye-clinic-agent-us`) on the free plan.
 2. It asks for every value marked `sync: false` (table below). Make one long random string
    for `AGENT_SERVICE_KEY` and use it in **both** services:
    `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`
@@ -97,16 +102,16 @@ email** (the SMTP settings below).
 | `PORT` | set by Render | The port to listen on (default 3000). |
 | `NODE_VERSION` | `24` | Render's Node version. |
 
-**Agent** (`eye-clinic-agent`):
+**Agent** (`eye-clinic-agent-us`, Oregon):
 
 | Variable | Live demo | Purpose |
 |---|---|---|
 | `LLM_BASE_URL` | `https://generativelanguage.googleapis.com/v1beta/openai/` | Any OpenAI-compatible API. Ollama locally: `http://localhost:11434/v1`. |
 | `LLM_API_KEY` | your Gemini key (secret) | `ollama` for Ollama. |
-| `LLM_MODEL` | `gemini-3.1-flash-lite` | `qwen3.5-9b-16k` for the local model. |
-| `LLM_FALLBACK_MODEL` | unset | Tried when the main model keeps failing. |
-| `LLM_REASONING_EFFORT` | `none` | Turns a thinking model's reasoning off. |
-| `LLM_TIMEOUT_SECONDS` | `60` | How long one model call may take. |
+| `LLM_MODEL` | `gemini-3.5-flash-lite` | `qwen3.5-9b-16k` for the local model. |
+| `LLM_FALLBACK_MODEL` | `gemini-3.1-flash-lite` | Tried when the main model keeps failing (overload, rate limit). |
+| `LLM_REASONING_EFFORT` | **unset** | `none` turns a thinking model's reasoning off (local Qwen). Gemini 3.5 Flash-Lite refuses `none` with a 400, which isn't retried. |
+| `LLM_TIMEOUT_SECONDS` | `20` | How long one model call may take. Keep it well under the API's 45 s turn limit, or a hanging model uses the whole turn and the fallback is never tried. |
 | `AGENT_SERVICE_KEY` | secret, same as the API's | See above. |
 | `CLINIC_API_URL` | the API's Render URL | Where the agent reaches the MCP tools (`/mcp`). |
 | `AGENT_PROMPT` | unset (`full`) | `minimal` is the evals' baseline prompt. |
