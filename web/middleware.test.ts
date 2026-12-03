@@ -52,4 +52,15 @@ describe('the edge middleware signs the visitor address for the API', () => {
       expect(matches(path), path).toBe(false);
     }
   });
+
+  it('VI6. without a test env, the secret comes from process.env.PROXY_SHARED_SECRET', () => {
+    vi.stubEnv('PROXY_SHARED_SECRET', 'from-process');
+    try {
+      const res = middleware(visit());
+      expect(forwarded(res)).toMatchObject({ 'x-proxy-secret': 'from-process' });
+      expect(res.headers.get(SIGNING_HEADER)).toBe('on');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
 });
