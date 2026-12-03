@@ -8,10 +8,12 @@
 // secret matches (PROXY_SHARED_SECRET, the same value on Vercel and on Render).
 
 import { ipAddress } from '@vercel/functions';
-import { rewrite } from '@vercel/functions/middleware';
+import { next } from '@vercel/functions/middleware';
 
 export const VISITOR_IP_HEADER = 'x-visitor-ip';
 export const PROXY_SECRET_HEADER = 'x-proxy-secret';
+/** On the response, for checking the live setup: "on" when this request was signed. Never the secret. */
+export const SIGNING_HEADER = 'x-edge-signing';
 
 /** The API paths (the same list as the vercel.json rewrites). */
 export const API_PATHS = ['auth', 'me', 'chat', 'clinic', 'availability', 'appointment-types', 'staff', 'health'];
@@ -31,9 +33,13 @@ export default function middleware(request: Request, env: Record<string, string 
   headers.delete(PROXY_SECRET_HEADER);
   const secret = env.PROXY_SHARED_SECRET;
   const ip = ipAddress(request);
-  if (secret && ip) {
-    headers.set(VISITOR_IP_HEADER, ip);
-    headers.set(PROXY_SECRET_HEADER, secret);
+  const signing = Boolean(secret && ip);
+  if (signing) {
+    headers.set(VISITOR_IP_HEADER, ip!);
+    headers.set(PROXY_SECRET_HEADER, secret!);
   }
-  return rewrite(request.url, { request: { headers } });
+  // next(), not rewrite(request.url): "carry on, with these request headers", so the
+  // vercel.json rewrite to Render still applies. (rewrite() to the same URL didn't pass
+  // the headers on: /health/ip saw none on the 2026-12-03 deploys.)
+  return next({ request: { headers }, headers: { [SIGNING_HEADER]: signing ? 'on' : 'off' } });
 }
