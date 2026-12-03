@@ -12,7 +12,10 @@ import { next } from '@vercel/functions/middleware';
 
 export const VISITOR_IP_HEADER = 'x-visitor-ip';
 export const PROXY_SECRET_HEADER = 'x-proxy-secret';
-/** On the response, for checking the live setup: "on" when this request was signed. Never the secret. */
+/**
+ * On the response, for checking the live setup: "on" when this request was signed, else
+ * "off: no-secret" or "off: no-address" (what was missing). Never the secret or the address.
+ */
 export const SIGNING_HEADER = 'x-edge-signing';
 
 /** The API paths (the same list as the vercel.json rewrites). */
@@ -41,5 +44,6 @@ export default function middleware(request: Request, env: Record<string, string 
   // next(), not rewrite(request.url): "carry on, with these request headers", so the
   // vercel.json rewrite to Render still applies. (rewrite() to the same URL didn't pass
   // the headers on: /health/ip saw none on the 2026-12-03 deploys.)
-  return next({ request: { headers }, headers: { [SIGNING_HEADER]: signing ? 'on' : 'off' } });
+  const status = signing ? 'on' : `off: ${secret ? 'no-address' : 'no-secret'}`;
+  return next({ request: { headers }, headers: { [SIGNING_HEADER]: status } });
 }
