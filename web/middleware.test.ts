@@ -1,4 +1,4 @@
-import middleware from './middleware';
+import middleware, { API_PATHS, config } from './middleware';
 
 /** What the middleware asks Vercel to forward: the request headers after its changes. */
 function forwarded(res: Response) {
@@ -28,5 +28,16 @@ describe('the edge middleware signs the visitor address for the API', () => {
   it('VI3. other headers (cookies, content type) pass through unchanged', () => {
     const res = middleware(visit({ cookie: 'session=abc', 'content-type': 'application/json' }), { PROXY_SHARED_SECRET: 's3cret' });
     expect(forwarded(res)).toMatchObject({ cookie: 'session=abc', 'content-type': 'application/json' });
+  });
+
+  it('VI4. one matcher pattern covers every API path and nothing else', () => {
+    expect(config.matcher).toBe(`/(${API_PATHS.join('|')})(/.*)?`);
+    const matches = (path: string) => new RegExp(`^${config.matcher}$`).test(path);
+    for (const path of ['/auth/login', '/me', '/me/appointments', '/chat', '/chat/c1/book', '/clinic', '/availability', '/appointment-types', '/staff/graphql', '/health/ip']) {
+      expect(matches(path), path).toBe(true);
+    }
+    for (const path of ['/', '/my', '/calendar', '/results', '/profile', '/login', '/admin/settings', '/assets/index.js', '/authors', '/mex']) {
+      expect(matches(path), path).toBe(false);
+    }
   });
 });

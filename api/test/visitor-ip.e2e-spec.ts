@@ -50,8 +50,12 @@ describe('the visitor address behind the live proxies', () => {
     expect(failures.map((f) => f.ip)).toEqual(['203.0.113.7']);
   });
 
-  it('VIP5. GET /health/ip says whether the address was signed, without echoing it', async () => {
-    expect((await t.http().get('/health/ip').set(signed('203.0.113.7')).expect(200)).body).toEqual({ verified: true });
-    expect((await t.http().get('/health/ip').expect(200)).body).toEqual({ verified: false });
+  it('VIP5. GET /health/ip says whether the address was signed and what arrived, without echoing it', async () => {
+    expect((await t.http().get('/health/ip').set(signed('203.0.113.7')).expect(200)).body).toEqual({ verified: true, signed: true, address: true });
+    expect((await t.http().get('/health/ip').expect(200)).body).toEqual({ verified: false, signed: false, address: false });
+    // A wrong secret: the headers arrived, but don't verify.
+    const wrong = await t.http().get('/health/ip').set({ 'x-visitor-ip': '203.0.113.7', 'x-proxy-secret': 'not-the-secret' }).expect(200);
+    expect(wrong.body).toEqual({ verified: false, signed: true, address: true });
+    expect(JSON.stringify(wrong.body)).not.toMatch(/203\.0\.113|not-the-secret/);
   });
 });
