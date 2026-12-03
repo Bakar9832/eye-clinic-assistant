@@ -29,12 +29,17 @@ export const config = {
   matcher: '/(auth|me|chat|clinic|availability|appointment-types|staff|health)(/.*)?',
 };
 
-export default function middleware(request: Request, env: Record<string, string | undefined> = process.env) {
+/**
+ * `env` is for tests only. Live, the secret is read as `process.env.PROXY_SHARED_SECRET`
+ * written out in full: Vercel fills in only variables the code names, so reading it
+ * from the whole `process.env` object found nothing (live showed "off: no-secret").
+ */
+export default function middleware(request: Request, env?: Record<string, string | undefined>) {
   const headers = new Headers(request.headers);
   // Never pass on what a browser claims.
   headers.delete(VISITOR_IP_HEADER);
   headers.delete(PROXY_SECRET_HEADER);
-  const secret = env.PROXY_SHARED_SECRET;
+  const secret = env ? env.PROXY_SHARED_SECRET : process.env.PROXY_SHARED_SECRET;
   const ip = ipAddress(request);
   const signing = Boolean(secret && ip);
   if (signing) {
