@@ -83,8 +83,8 @@ function ClinicSettings() {
   }
 
   return (
-    <section aria-label="Clinic settings" className="space-y-3">
-      <h2 className="font-medium">Clinic</h2>
+    <section aria-label="Clinic settings" className="card space-y-3 p-5 sm:p-6">
+      <h2 className="text-lg">Clinic</h2>
       <form onSubmit={submit} className="grid max-w-lg gap-2 text-sm">
         <label>
           Name <input aria-label="Clinic name" value={value('name')} onChange={(e) => set('name', e.target.value)} className="ml-2 rounded-lg border border-line px-3 py-1.5 bg-white" />
@@ -139,7 +139,7 @@ function ClinicSettings() {
             />
           </label>
         ))}
-        <button disabled={Object.keys(changes).length === 0 || save.isPending} className="w-fit px-3 py-1 rounded-lg bg-ink font-medium text-white hover:bg-slate-800 disabled:bg-slate-200 disabled:text-slate-400">
+        <button disabled={Object.keys(changes).length === 0 || save.isPending} className="w-fit px-3 py-1 rounded-lg bg-accent font-medium text-white hover:bg-accent-hover disabled:bg-slate-200 disabled:text-slate-400">
           Save clinic settings
         </button>
       </form>
@@ -162,8 +162,8 @@ function AppointmentTypes() {
   const queryClient = useQueryClient();
   const types = useQuery({ queryKey: ['appointment-types'], queryFn: () => api<AppointmentTypeWithSteps[]>('/appointment-types') });
   return (
-    <section aria-label="Appointment types" className="space-y-2">
-      <h2 className="font-medium">Appointment types</h2>
+    <section aria-label="Appointment types" className="card space-y-2 p-5 sm:p-6">
+      <h2 className="text-lg">Appointment types</h2>
       <p className="text-sm text-slate-500">Step lengths are calendar time, slack included. Later steps move back automatically. Existing bookings keep their times.</p>
       {types.data?.map((t) => (
         <TypeRow key={t.code} type={t} onSaved={() => queryClient.invalidateQueries({ queryKey: ['appointment-types'] })} />
@@ -244,8 +244,8 @@ function WorkingHours() {
   const edit = (i: number, patch: Partial<ResourceView['workingHours'][number]>) => setWindows(shown.map((w, j) => (j === i ? { ...w, ...patch } : w)));
 
   return (
-    <section aria-label="Working hours" className="space-y-2">
-      <h2 className="font-medium">Working hours</h2>
+    <section aria-label="Working hours" className="card space-y-2 p-5 sm:p-6">
+      <h2 className="text-lg">Working hours</h2>
       <select aria-label="Whose hours" value={resourceId} onChange={(e) => (setResourceId(e.target.value), setWindows(null), save.reset())} className="rounded-lg border border-line bg-white px-3 py-1.5 text-sm">
         <option value="">Choose a person or machine…</option>
         {resources.data?.map((r) => (
@@ -277,7 +277,7 @@ function WorkingHours() {
             <button type="button" onClick={() => setWindows([...shown, { weekday: 1, start: '09:00', end: '17:00' }])} className="text-slate-600 underline">
               Add a window
             </button>
-            <button onClick={() => save.mutate()} disabled={save.isPending} className="px-3 py-1 rounded-lg bg-ink font-medium text-white hover:bg-slate-800 disabled:bg-slate-200 disabled:text-slate-400">
+            <button onClick={() => save.mutate()} disabled={save.isPending} className="px-3 py-1 rounded-lg bg-accent font-medium text-white hover:bg-accent-hover disabled:bg-slate-200 disabled:text-slate-400">
               Save hours
             </button>
           </div>
@@ -317,8 +317,8 @@ function Leave() {
   }
 
   return (
-    <section aria-label="Leave" className="space-y-2">
-      <h2 className="font-medium">Leave</h2>
+    <section aria-label="Leave" className="card space-y-2 p-5 sm:p-6">
+      <h2 className="text-lg">Leave</h2>
       <form onSubmit={submit} className="flex flex-wrap items-center gap-2 text-sm">
         <select aria-label="Who is away" required value={resourceId} onChange={(e) => setResourceId(e.target.value)} className="rounded-lg border border-line bg-white px-3 py-1.5">
           <option value="">Who…</option>
@@ -332,7 +332,7 @@ function Leave() {
         to
         <input type="date" aria-label="Last day" required value={to} min={from} onChange={(e) => setTo(e.target.value)} className="rounded-lg border border-line px-1 bg-white" />
         <input aria-label="Reason" placeholder="Reason (optional)" value={reason} onChange={(e) => setReason(e.target.value)} className="rounded-lg border border-line px-3 py-1.5 bg-white" />
-        <button className="px-3 py-1 rounded-lg bg-ink font-medium text-white hover:bg-slate-800 disabled:bg-slate-200 disabled:text-slate-400">Add leave</button>
+        <button className="px-3 py-1 rounded-lg bg-accent font-medium text-white hover:bg-accent-hover disabled:bg-slate-200 disabled:text-slate-400">Add leave</button>
       </form>
       {message && <p role="status" className="text-sm">{message}</p>}
       <AffectedList bookings={inTheWay} title="Not saved: these appointments need them. Move the patients first:" />
@@ -352,9 +352,9 @@ function StaffAccounts() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['staff-users'] }),
   });
   return (
-    <section aria-label="Staff accounts" className="space-y-2">
-      <h2 className="font-medium">Staff accounts</h2>
-      <ul className="divide-y rounded border bg-white text-sm">
+    <section aria-label="Staff accounts" className="card space-y-2 p-5 sm:p-6">
+      <h2 className="text-lg">Staff accounts</h2>
+      <ul className="divide-y divide-line rounded-lg border border-line bg-white text-sm">
         {users.data?.map((u) => (
           <li key={u.id} className="flex items-center gap-3 p-2">
             <span className="w-40">{u.displayName}</span>

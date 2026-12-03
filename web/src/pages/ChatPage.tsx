@@ -8,6 +8,7 @@ import { useApp } from '../app-context';
 import { AssistantText } from '../components/AssistantText';
 import { CardView, type Offer } from '../components/cards';
 import { Skeleton } from '../components/Skeleton';
+import { LogoMark } from '../components/LogoMark';
 import { TimeText } from '../components/TimeText';
 
 interface Bubble {
@@ -158,7 +159,7 @@ export function ChatPage() {
         <div className="flex-1 space-y-5 overflow-y-auto pb-4" aria-live="polite">
           {!started && (
             <div className="space-y-2 pt-2">
-              <h1 className="text-2xl">How can we help?</h1>
+              <h1 className="text-2xl sm:text-3xl">How can we help?</h1>
               {me === null && (
                 <p className="text-ink-muted">
                   <strong className="font-medium text-ink">Chatting as a guest:</strong> ask about appointments and when doctors are free.{' '}
@@ -178,9 +179,11 @@ export function ChatPage() {
                   key={a.label}
                   onClick={() => void send(a.message)}
                   disabled={busy || connecting}
-                  className="flex items-center gap-3 rounded-lg border border-line bg-white px-4 py-3 text-left text-ink hover:border-slate-400 hover:bg-surface disabled:opacity-50"
+                  className="flex items-center gap-3 rounded-xl border border-line bg-white px-4 py-3.5 text-left font-medium text-ink shadow-sm hover:border-accent-line hover:shadow-md disabled:opacity-50"
                 >
-                  <a.icon aria-hidden className="size-4 shrink-0 text-ink-muted" />
+                  <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-lg bg-accent-soft text-accent">
+                    <a.icon className="size-4" />
+                  </span>
                   {a.label}
                 </button>
               ))}
@@ -194,20 +197,20 @@ export function ChatPage() {
                   <button
                     type="button"
                     onClick={bubble.retry}
-                    className="min-h-11 rounded-lg bg-ink px-4 font-medium text-white hover:bg-slate-800"
+                    className="btn-primary min-h-11"
                   >
                     Try again
                   </button>
                   <Link
                     to="/calendar"
-                    className="inline-flex min-h-11 items-center rounded-lg border border-line bg-white px-4 font-medium text-ink hover:bg-surface"
+                    className="btn-secondary min-h-11"
                   >
                     Book without the assistant
                   </Link>
                 </div>
               )}
               {bubble.cards?.map((card, j) => (
-                <div key={j} className="max-w-xl">
+                <div key={j} className="max-w-xl pl-10">
                   <CardView
                     card={card}
                     onDobVerified={() => void send(DOB_CONFIRMED_MESSAGE)}
@@ -227,7 +230,7 @@ export function ChatPage() {
           <div ref={end} />
         </div>
 
-        <form onSubmit={submit} className="flex shrink-0 items-center gap-2 rounded-xl border border-line bg-white p-1.5 pl-4 focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/20">
+        <form onSubmit={submit} className="flex shrink-0 items-center gap-2 rounded-2xl border border-line bg-white p-2 pl-4 shadow-md focus-within:border-accent focus-within:ring-4 focus-within:ring-accent/10">
           <input
             aria-label="Message"
             value={input}
@@ -240,14 +243,14 @@ export function ChatPage() {
           <button
             aria-label="Send"
             disabled={busy || connecting || !input.trim()}
-            className="grid size-9 shrink-0 place-items-center rounded-lg bg-ink text-white hover:bg-slate-800 disabled:bg-slate-200 disabled:text-slate-400"
+            className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent text-white hover:bg-accent-hover disabled:bg-slate-100 disabled:text-slate-400"
           >
             <ArrowUp aria-hidden className="size-4" />
           </button>
         </form>
       </div>
 
-      <aside aria-label="Your visit and the clinic" className="hidden w-72 shrink-0 overflow-y-auto xl:block">
+      <aside aria-label="Your visit and the clinic" className="hidden w-80 shrink-0 overflow-y-auto xl:block">
         <SidePanel />
       </aside>
     </div>
@@ -258,7 +261,8 @@ export function ChatPage() {
 function Typing({ slow }: { slow: boolean }) {
   return (
     <div className="flex items-center gap-3 text-sm text-ink-muted">
-      <span aria-hidden className="flex gap-1">
+      <LogoMark size="sm" />
+      <span aria-hidden className="flex gap-1 rounded-2xl rounded-tl-md border border-line bg-white px-3.5 py-3 shadow-sm">
         {[0, 150, 300].map((delay) => (
           <span key={delay} className="size-1.5 animate-bounce rounded-full bg-slate-400" style={{ animationDelay: `${delay}ms` }} />
         ))}
@@ -272,16 +276,16 @@ function Typing({ slow }: { slow: boolean }) {
 function SidePanel() {
   const { me, clinic } = useApp();
   return (
-    <div className="divide-y divide-line rounded-lg border border-line text-sm">
+    <div className="space-y-4 text-sm">
       {me && <NextAppointment />}
       {clinic && (
-        <section className="space-y-1 p-4">
+        <section className="card space-y-1.5 p-5">
           <h2 className="text-sm text-ink">{clinic.name}</h2>
           <p className="text-ink-muted">Times are in clinic time ({clinic.timezone.split('/').at(-1)?.replace(/_/g, ' ')}).</p>
           {clinic.doctors.length > 0 && <p className="text-ink-muted">{clinic.doctors.map((d) => d.displayName).join(', ')}</p>}
         </section>
       )}
-      <section className="space-y-1 p-4">
+      <section className="space-y-1.5 rounded-xl border border-accent-line bg-accent-soft p-5">
         <h2 className="text-sm text-ink">Good to know</h2>
         <p className="text-ink-muted">The assistant books and explains; your doctor decides. It can't give medical advice, but it can pass your question to the clinic.</p>
       </section>
@@ -297,7 +301,7 @@ function NextAppointment() {
     ?.filter((a) => a.status === 'BOOKED' && Date.parse(a.start) > now)
     .sort((a, b) => Date.parse(a.start) - Date.parse(b.start))[0];
   return (
-    <section className="space-y-2 p-4">
+    <section className="card space-y-2 p-5">
       <h2 className="text-sm text-ink">Your next visit</h2>
       {!appointments.data ? (
         <Skeleton lines={3} />
@@ -313,7 +317,7 @@ function NextAppointment() {
       ) : (
         <p className="text-ink-muted">Nothing booked yet.</p>
       )}
-      <Link to="/my" className="inline-block text-accent underline-offset-2 hover:underline">
+      <Link to="/my" className="inline-block font-medium text-accent underline-offset-2 hover:underline">
         All appointments →
       </Link>
     </section>
@@ -323,11 +327,19 @@ function NextAppointment() {
 function Message({ role, text }: { role: Bubble['role']; text: string }) {
   // The assistant's replies may use light markdown (rendered safely); the patient's own
   // words and error messages stay plain text.
-  if (role === 'assistant') return <AssistantText text={text} />;
+  if (role === 'assistant')
+    return (
+      <div className="flex items-start gap-3">
+        <LogoMark size="sm" />
+        <div className="min-w-0 max-w-[85%] rounded-2xl rounded-tl-md border border-line bg-white px-4 py-3 shadow-sm">
+          <AssistantText text={text} />
+        </div>
+      </div>
+    );
   const style =
     role === 'user'
-      ? 'ml-auto max-w-[85%] rounded-xl bg-slate-100 px-4 py-2.5 text-ink'
-      : 'max-w-[85%] rounded-xl border border-red-200 bg-danger-soft px-4 py-2.5 text-red-800';
+      ? 'ml-auto max-w-[85%] rounded-2xl rounded-tr-md bg-accent px-4 py-2.5 text-white shadow-sm'
+      : 'max-w-[85%] rounded-2xl border border-red-200 bg-danger-soft px-4 py-2.5 text-red-800';
   return (
     <p role={role === 'error' ? 'alert' : undefined} className={`w-fit whitespace-pre-wrap leading-relaxed ${style}`}>
       {text}

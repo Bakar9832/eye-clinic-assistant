@@ -81,7 +81,7 @@ test.describe('booking, moving and cancelling on the calendar', () => {
     const reference = /EC-[A-Z0-9]{6}/.exec((await ticket.textContent()) ?? '')![0];
 
     await page.goto('/my');
-    const row = page.locator('div.rounded-lg', { hasText: reference });
+    const row = page.locator('div.card', { hasText: reference });
     await expect(row).toBeVisible();
     const before = (await myAppointments(page)).find((a) => a.reference === reference)!;
 

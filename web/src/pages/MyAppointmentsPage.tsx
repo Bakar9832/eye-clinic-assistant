@@ -38,13 +38,13 @@ export function MyAppointmentsPage() {
       <section className="space-y-3">
         <h2 className="font-medium">Upcoming</h2>
         {upcoming.length === 0 && (
-          <div className="rounded-lg border border-dashed border-line p-6 text-center">
+          <div className="rounded-xl border border-dashed border-slate-300 bg-white p-6 text-center">
             <p className="text-ink-muted">Nothing booked yet.</p>
             <div className="mt-3 flex flex-wrap justify-center gap-2">
-              <Link to="/calendar" className="rounded-lg bg-ink px-3.5 py-1.5 font-medium text-white hover:bg-slate-800">
+              <Link to="/calendar" className="rounded-lg bg-accent px-3.5 py-1.5 font-medium text-white hover:bg-accent-hover">
                 Book an appointment
               </Link>
-              <Link to="/" className="rounded-lg border border-line px-3.5 py-1.5 text-ink hover:border-slate-400">
+              <Link to="/" className="rounded-lg border border-line bg-white px-3.5 py-1.5 text-ink hover:border-slate-400">
                 Ask the assistant
               </Link>
             </div>
@@ -57,7 +57,7 @@ export function MyAppointmentsPage() {
       {past.length > 0 && (
         <section className="space-y-3">
           <h2 className="font-medium">Past and cancelled</h2>
-          <ul className="divide-y divide-line rounded-lg border border-line">
+          <ul className="divide-y divide-line card">
             {past.map((a) => (
               <li key={a.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-4 py-3 text-sm">
                 <span className="font-medium text-ink">{a.type.name}</span>
@@ -92,7 +92,7 @@ function AppointmentRow({ appointment: a }: { appointment: Ticket }) {
   });
 
   return (
-    <div className="rounded-lg border border-line bg-white p-4">
+    <div className="card p-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div>
           <p className="font-medium">
@@ -106,10 +106,10 @@ function AppointmentRow({ appointment: a }: { appointment: Ticket }) {
         </div>
         {mode === 'idle' && (
           <div className="flex gap-2 text-sm">
-            <button onClick={() => setMode('reschedule')} className="rounded-lg border border-line px-3 py-1.5 text-ink hover:border-slate-400">
+            <button onClick={() => setMode('reschedule')} className="rounded-lg border border-line bg-white px-3 py-1.5 text-ink hover:border-slate-400">
               Move
             </button>
-            <button onClick={() => setMode('confirmCancel')} className="rounded-lg border border-line px-3 py-1.5 text-danger hover:border-red-300">
+            <button onClick={() => setMode('confirmCancel')} className="rounded-lg border border-line bg-white px-3 py-1.5 text-danger hover:border-red-300">
               Cancel
             </button>
           </div>

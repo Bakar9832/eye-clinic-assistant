@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { api, errorText } from '../api/client';
+import { LogoMark } from '../components/LogoMark';
 
 /** The staff door: email + password, separate account and cookie. Staff can't sign up here. */
 export function AdminLoginPage() {
@@ -26,8 +27,9 @@ export function AdminLoginPage() {
   }
 
   return (
-    <div className="min-h-screen bg-surface px-4 pt-16">
-    <div className="mx-auto max-w-sm space-y-4 rounded-lg border border-line bg-white p-6 sm:p-8">
+    <div className="min-h-screen bg-page px-4 pt-16">
+    <div className="card mx-auto max-w-sm space-y-4 p-6 shadow-md sm:p-8">
+      <LogoMark />
       <h1 className="text-2xl">Staff login</h1>
       <p className="text-sm text-ink-muted">For clinic staff. Patients log in on the main site.</p>
       <form onSubmit={submit} className="space-y-3">
@@ -46,7 +48,7 @@ export function AdminLoginPage() {
             className="mt-1 w-full rounded-lg border border-line px-3 py-1.5 bg-white"
           />
         </label>
-        <button className="w-full py-2 rounded-lg bg-ink font-medium text-white hover:bg-slate-800 disabled:bg-slate-200 disabled:text-slate-400">Log in</button>
+        <button className="w-full py-2 rounded-lg bg-accent font-medium text-white hover:bg-accent-hover disabled:bg-slate-200 disabled:text-slate-400">Log in</button>
       </form>
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
     </div>

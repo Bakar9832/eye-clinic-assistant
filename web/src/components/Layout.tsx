@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { CalendarCheck, CalendarDays, CircleAlert, FileText, LogOut, MessageSquare, UserRound } from 'lucide-react';
+import { LogoMark } from './LogoMark';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { api } from '../api/client';
 import { useApp } from '../app-context';
@@ -37,11 +38,15 @@ export function Layout() {
   }
 
   return (
-    <div className="flex h-dvh flex-col bg-white">
-      <header className="shrink-0 border-b border-line">
-        <div className={`${container} flex h-14 items-center gap-4`}>
-          <Link to="/" className="shrink-0 font-semibold tracking-tight whitespace-nowrap text-ink">
-            {clinic?.name ?? 'Eye Clinic'}
+    <div className="flex h-dvh flex-col bg-page">
+      <header className="shrink-0 border-b border-line bg-white/90 backdrop-blur">
+        <div className={`${container} flex h-16 items-center gap-4`}>
+          <Link to="/" aria-label={`${clinic?.name ?? 'Eye Clinic'}, home`} className="flex shrink-0 items-center gap-2.5 rounded-lg">
+            <LogoMark />
+            <span className="leading-tight whitespace-nowrap">
+              <span className="block font-semibold tracking-tight text-ink">{clinic?.name ?? 'Eye Clinic'}</span>
+              <span className="hidden text-xs text-ink-muted sm:block">Patient portal</span>
+            </span>
           </Link>
           <AssistantStatus />
           <div className="ml-auto flex min-w-0 items-center gap-2 sm:gap-4">
@@ -66,7 +71,7 @@ export function Layout() {
             ) : (
               // Shown at once, also while it isn't known yet who is logged in.
               <span className="flex items-center gap-2">
-                <Link to="/login" className="rounded-lg bg-ink px-3.5 py-1.5 font-medium whitespace-nowrap text-white hover:bg-slate-800">
+                <Link to="/login" className="btn-primary px-3.5 py-1.5 whitespace-nowrap">
                   Log in
                 </Link>
                 <Link to="/login?mode=signup" className="rounded-lg px-2 py-1.5 whitespace-nowrap text-ink hover:bg-slate-100">
@@ -80,15 +85,15 @@ export function Layout() {
       <ConnectionNotice />
       <ProfileBanner />
       <div className={`${container} flex min-h-0 flex-1 gap-8`}>
-        <aside className="hidden w-56 shrink-0 overflow-y-auto py-6 lg:block">
-          <nav aria-label="Sections (sidebar)" className="space-y-0.5">
+        <aside className="hidden w-60 shrink-0 overflow-y-auto py-6 lg:block">
+          <nav aria-label="Sections (sidebar)" className="space-y-1">
             {nav.map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}
                 end={item.to === '/'}
                 className={({ isActive }) =>
-                  `flex items-center gap-3 rounded-lg border-l-2 px-3 py-2 ${isActive ? 'border-accent bg-slate-100 font-medium text-ink' : 'border-transparent text-ink-muted hover:bg-slate-50 hover:text-ink'}`
+                  `flex items-center gap-3 rounded-lg px-3 py-2.5 ${isActive ? 'bg-accent-soft font-medium text-accent' : 'text-ink-muted hover:bg-white hover:text-ink'}`
                 }
               >
                 <item.icon aria-hidden className="size-4 shrink-0" />
@@ -101,13 +106,13 @@ export function Layout() {
           <Outlet />
         </main>
       </div>
-      <p className="shrink-0 border-t border-line">
+      <p className="shrink-0 border-t border-line bg-white">
         <span className={`${container} flex items-center gap-2 py-2 text-sm text-ink-muted`}>
           <CircleAlert aria-hidden className="size-4 shrink-0 text-danger" />
           Sudden vision loss, severe pain or an eye injury? Go to emergency care now.
         </span>
       </p>
-      <nav aria-label="Sections" className="shrink-0 border-t border-line bg-white lg:hidden">
+      <nav aria-label="Sections" className="shrink-0 border-t border-line bg-white pb-[env(safe-area-inset-bottom)] lg:hidden">
         <div className="grid grid-cols-4">
           {nav.map((item) => (
             <NavLink
@@ -115,7 +120,7 @@ export function Layout() {
               to={item.to}
               end={item.to === '/'}
               className={({ isActive }) =>
-                `flex flex-col items-center gap-0.5 py-2 text-xs ${isActive ? 'text-accent' : 'text-ink-muted hover:text-ink'}`
+                `flex flex-col items-center gap-0.5 py-2 text-xs ${isActive ? 'font-medium text-accent' : 'text-ink-muted hover:text-ink'}`
               }
             >
               <item.icon aria-hidden className="size-5" />
@@ -136,8 +141,10 @@ function AssistantStatus() {
   const { connection, clinic, agent } = useApp();
   const online = connection === 'ok' && Boolean(clinic) && agent === 'online';
   return (
-    <span className="hidden items-center gap-1.5 text-sm text-ink-muted sm:inline-flex">
-      <span aria-hidden className={`size-2 rounded-full ${online ? 'bg-success' : 'bg-warning'}`} />
+    <span
+      className={`hidden items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium sm:inline-flex ${online ? 'border-green-200 bg-success-soft text-success' : 'border-amber-200 bg-warning-soft text-warning'}`}
+    >
+      <span aria-hidden className={`size-1.5 rounded-full ${online ? 'bg-success' : 'animate-pulse bg-warning'}`} />
       {online ? 'Assistant online' : 'Waking up'}
     </span>
   );
@@ -151,7 +158,7 @@ function ConnectionNotice() {
   const { connection, retryConnection } = useApp();
   if (connection === 'ok') return null;
   return (
-    <div role="status" className="shrink-0 border-b border-line bg-surface">
+    <div role="status" className="shrink-0 border-b border-line bg-white">
       <div className={`${container} flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5 text-ink-muted`}>
         {connection === 'waking' ? (
           <span className="inline-flex items-center gap-2">
@@ -161,7 +168,7 @@ function ConnectionNotice() {
         ) : (
           <>
             <span>Can't reach the clinic right now. We'll keep trying.</span>
-            <button onClick={retryConnection} className="rounded-lg border border-line bg-white px-3 py-1 text-ink hover:border-slate-400">
+            <button onClick={retryConnection} className="btn-secondary px-3 py-1">
               Retry
             </button>
           </>
@@ -191,9 +198,9 @@ function ProfileBanner() {
 /** For pages that need a logged-in patient. */
 export function LoginNeeded({ what }: { what: string }) {
   return (
-    <div className="mx-auto max-w-md rounded-lg border border-line p-8 text-center">
+    <div className="card mx-auto max-w-md p-8 text-center">
       <p className="mb-4 text-ink-muted">Please log in to {what}.</p>
-      <Link to={`/login?next=${encodeURIComponent(location.pathname)}`} className="rounded-lg bg-ink px-4 py-2 font-medium text-white hover:bg-slate-800">
+      <Link to={`/login?next=${encodeURIComponent(location.pathname)}`} className="btn-primary">
         Log in
       </Link>
     </div>
