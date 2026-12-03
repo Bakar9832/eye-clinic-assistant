@@ -1,0 +1,39 @@
+// Vercel Routing Middleware: runs at Vercel's edge, before the vercel.json rewrites pass
+// API requests on to Render. Not part of the browser bundle.
+//
+// Behind Vercel, Cloudflare and Render, the API can't count proxies to find the visitor's
+// address (the number varies). So the first hop says it, signed: x-visitor-ip is the
+// address Vercel saw, and x-proxy-secret proves the request came through here. Both
+// always overwrite whatever the browser sent. The API trusts x-visitor-ip only when the
+// secret matches (PROXY_SHARED_SECRET, the same value on Vercel and on Render).
+
+import { ipAddress } from '@vercel/functions';
+import { rewrite } from '@vercel/functions/middleware';
+
+export const VISITOR_IP_HEADER = 'x-visitor-ip';
+export const PROXY_SECRET_HEADER = 'x-proxy-secret';
+
+/** The API paths (the same list as the vercel.json rewrites). */
+export const API_PATHS = ['auth', 'me', 'chat', 'clinic', 'availability', 'appointment-types', 'staff', 'health'];
+
+export const config = {
+  // One pattern, not a list: with a list, Vercel registered only the first entry
+  // (/auth), so /chat and /health were never signed (seen on the 2026-12-03 deploy).
+  // Pages and files are left alone. A plain string: Vercel reads this config without
+  // running the file (VI4 checks it against API_PATHS).
+  matcher: '/(auth|me|chat|clinic|availability|appointment-types|staff|health)(/.*)?',
+};
+
+export default function middleware(request: Request, env: Record<string, string | undefined> = process.env) {
+  const headers = new Headers(request.headers);
+  // Never pass on what a browser claims.
+  headers.delete(VISITOR_IP_HEADER);
+  headers.delete(PROXY_SECRET_HEADER);
+  const secret = env.PROXY_SHARED_SECRET;
+  const ip = ipAddress(request);
+  if (secret && ip) {
+    headers.set(VISITOR_IP_HEADER, ip);
+    headers.set(PROXY_SECRET_HEADER, secret);
+  }
+  return rewrite(request.url, { request: { headers } });
+}
