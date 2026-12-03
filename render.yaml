@@ -1,6 +1,9 @@
 # Render Blueprint: the clinic API and the Python agent, on Render's free plan.
-# Both in Singapore, next to the Supabase database (ap-southeast-1): every booking
+# The API is in Singapore, next to the Supabase database (ap-southeast-1): every booking
 # makes dozens of queries, and from far away each one costs a ~200 ms round trip.
+# The agent is in Oregon: on 2026-12-03 Gemini started refusing requests from the
+# Singapore agent ("User location is not supported for the API use"). The agent makes
+# only a few calls to the API per turn, so the distance costs little there.
 # Values marked `sync: false` are secrets you paste in Render's dashboard; see
 # docs/deployment.md for each one.
 
@@ -39,7 +42,7 @@ services:
       # The same value as the agent's AGENT_SERVICE_KEY.
       - key: AGENT_SERVICE_KEY
         sync: false
-      # The agent's Render URL, e.g. https://eye-clinic-agent.onrender.com
+      # The agent's Render URL, e.g. https://eye-clinic-agent-us.onrender.com
       - key: AGENT_URL
         sync: false
       # Email for sign-up and reset codes (Brevo; see docs/deployment.md). Set in the
@@ -63,9 +66,9 @@ services:
         value: "24"
 
   - type: web
-    name: eye-clinic-agent
+    name: eye-clinic-agent-us
     runtime: python
-    region: singapore
+    region: oregon
     plan: free
     rootDir: agent
     buildCommand: pip install .
@@ -79,11 +82,16 @@ services:
       - key: LLM_API_KEY
         sync: false
       - key: LLM_MODEL
+        value: gemini-3.5-flash-lite
+      # Tried when the main model keeps failing (Google overload, rate limit).
+      - key: LLM_FALLBACK_MODEL
         value: gemini-3.1-flash-lite
-      - key: LLM_REASONING_EFFORT
-        value: none
+      # No LLM_REASONING_EFFORT: gemini-3.5-flash-lite refuses "none" (400), which
+      # is not retried, so the fallback would never be reached.
+      # Short enough that a hanging model still leaves time for the fallback within
+      # the API's 45 s turn limit.
       - key: LLM_TIMEOUT_SECONDS
-        value: "60"
+        value: "20"
       # The same value as the API's AGENT_SERVICE_KEY.
       - key: AGENT_SERVICE_KEY
         sync: false
