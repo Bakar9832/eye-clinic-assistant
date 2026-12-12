@@ -52,7 +52,7 @@ export function ChatPage() {
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [slow, setSlow] = useState(false);
-  const end = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   const messageBox = useRef<HTMLInputElement>(null);
   // Spoken text goes into the box (after anything already typed) for the patient to check
   // and send; it is never sent by itself. Focus moves to the box, ready to edit.
@@ -72,11 +72,13 @@ export function ChatPage() {
     setBubbles([]);
   }, [storageKey]);
 
-  // A block body on purpose: an effect's return value is its clean-up function, and
-  // modern browsers return a Promise from smooth scrolling. Returning it crashed the page.
+  // Keep the newest message in view by scrolling the message list itself. Not
+  // scrollIntoView: that also scrolls every box around the list, so on a short screen it
+  // pushed the whole page down when a reply arrived. (scroll-smooth on the list animates it.)
   useEffect(() => {
-    void end.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [bubbles]);
+    const el = list.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [bubbles, busy]);
 
   /**
    * Shows the patient's side at once, then the reply (or what went wrong) when it arrives.
@@ -167,7 +169,7 @@ export function ChatPage() {
     // Fills the page area exactly (the layout is one screen tall); only the messages scroll.
     <div className="flex h-full min-h-[24rem] gap-8">
       <div className="mx-auto flex min-h-0 w-full max-w-[45rem] flex-1 flex-col">
-        <div className="flex-1 space-y-5 overflow-y-auto pb-4" aria-live="polite">
+        <div ref={list} className="flex-1 scroll-smooth space-y-5 overflow-y-auto pb-4" aria-live="polite">
           {!started && (
             <div className="space-y-2 pt-2">
               <h1 className="text-2xl sm:text-3xl">How can we help?</h1>
@@ -238,7 +240,6 @@ export function ChatPage() {
             </div>
           ))}
           {busy && <Typing slow={slow} />}
-          <div ref={end} />
         </div>
 
         <form onSubmit={submit} className="flex shrink-0 items-center gap-2 rounded-2xl border border-line bg-white p-2 pl-4 shadow-md focus-within:border-accent focus-within:ring-4 focus-within:ring-accent/10">

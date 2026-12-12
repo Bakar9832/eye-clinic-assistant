@@ -1,5 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { vi } from 'vitest';
 import { DEMO, mockApi, renderApp } from '../test/render';
 import { DOB_CONFIRMED_MESSAGE, OTHER_TIME_MESSAGE } from './ChatPage';
 
@@ -27,6 +28,21 @@ describe('the chat', () => {
     const chats = api.calls.filter((c) => c.path === '/chat');
     expect(chats[0].body).toEqual({ message: 'Hello', viewerTimezone: 'Europe/London' });
     expect(chats[1].body).toEqual({ message: 'Book me in', viewerTimezone: 'Europe/London', conversationId: 'conv-1' });
+  });
+
+  it('W7d. a reply scrolls only the message list, never the page around it', async () => {
+    // scrollIntoView scrolled every box around the list too; on a short screen that pushed
+    // the whole page down when a reply arrived.
+    const scrollIntoView = vi.mocked(Element.prototype.scrollIntoView);
+    scrollIntoView.mockClear();
+    mockApi({ 'GET /me': { body: DEMO }, 'POST /chat': { body: { conversationId: 'c', reply: 'Here you go.', cards: [] } } });
+    renderApp('/');
+
+    await say('Hello');
+    expect(await screen.findByText('Here you go.')).toBeInTheDocument();
+    expect(scrollIntoView).not.toHaveBeenCalled();
+    const list = screen.getByText('Here you go.').closest('[aria-live="polite"]') as HTMLElement;
+    expect(list.scrollTop).toBe(list.scrollHeight);
   });
 
   it('W7b. a quick action sends its message; guests only see the ones that work without logging in', async () => {

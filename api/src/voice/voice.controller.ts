@@ -29,7 +29,7 @@ export const MAX_AUDIO_BYTES = 25 * 1024 * 1024;
 /** The browser stops at 60 s; a little slack for files that state a length. */
 export const MAX_AUDIO_SECONDS = 65;
 /** Per patient. Kept in memory, so it starts again when the server restarts. */
-export const VOICE_LIMIT = { requests: 3, perMs: 60_000 };
+export const VOICE_LIMIT = { requests: 5, perMs: 60_000 };
 /** The page sets this; a cross-site form can't (see JsonOnlyMiddleware). */
 export const VOICE_UPLOAD_HEADER = 'x-voice-upload';
 

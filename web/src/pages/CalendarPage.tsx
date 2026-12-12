@@ -129,7 +129,7 @@ export function CalendarPage() {
   const needsDetails = Boolean(me && !me.profileComplete);
 
   return (
-    <div className="space-y-10 pb-4 text-[1.125rem]">
+    <div className="space-y-8 pb-4 text-[1.125rem]">
       <header className="space-y-1">
         <h1 className="text-3xl">Book an appointment</h1>
         <p className="text-ink-muted">Pick a visit, a day and a time.</p>
@@ -191,7 +191,7 @@ export function CalendarPage() {
         {selectedDay ? (
           <>
             <p className="text-ink-muted">{selectedDay.fullName}. Times are in clinic time.</p>
-            <TimeGrid morning={morning} afternoon={afternoon} isSelected={(s) => chosen === s} onSelect={(s) => pick(s, selectedDay.day)} />
+            <TimeGrid morning={morning} afternoon={afternoon} isSelected={(s) => chosen === s} onSelect={(s) => pick(s, selectedDay.day)} showDoctor={doctorId === ''} />
           </>
         ) : loadingWeek ? (
           <TimeGridSkeleton />
@@ -204,7 +204,7 @@ export function CalendarPage() {
       {chosen && needsDetails && <ProfileForm />}
 
       {/* -bottom-6 + extra bottom padding: covers the page area's own padding, so nothing shows beneath the bar. */}
-      <div className="sticky -bottom-6 z-10 -mx-1 flex flex-wrap items-center justify-between gap-4 rounded-t-lg border-2 border-b-0 border-accent bg-white px-5 pt-4 pb-10">
+      <div className="sticky -bottom-6 z-10 flex flex-wrap items-center justify-between gap-4 rounded-t-lg border-2 border-b-0 border-accent bg-white px-5 pt-4 pb-10">
         <p aria-live="polite" className="min-w-0">
           {chosen && type ? (
             <>
