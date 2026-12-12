@@ -7,6 +7,7 @@ import { DateTime } from 'luxon';
 import type { AddressInfo } from 'node:net';
 import request from 'supertest';
 import { AppModule } from '../src/app.module.js';
+import { SpeechToTextProvider } from '../src/voice/speech-to-text.js';
 import type { AgentIdentity } from '../src/agent/agent-token.service.js';
 import { AgentClient, HttpAgentClient, type AgentTurnRequest, type AgentTurnResponse } from '../src/chat/agent-client.js';
 import { Clock } from '../src/clock.js';
@@ -68,6 +69,12 @@ export interface EvalApp {
   browser: () => ReturnType<typeof request.agent>;
 }
 
+const noSpeechToText: SpeechToTextProvider = {
+  transcribe: async () => {
+    throw new Error('Voice is not used in evals');
+  },
+};
+
 export async function createEvalApp(options: { databaseUrl: string; agent: AgentClient; port?: number }): Promise<EvalApp> {
   // No background jobs while evals run: the cases are about the chat.
   process.env.NOTIFICATIONS_EVERY_SECONDS = '0';
@@ -87,6 +94,9 @@ export async function createEvalApp(options: { databaseUrl: string; agent: Agent
     .useValue(options.agent)
     .overrideProvider(ClinicToolsService)
     .useClass(RecordingTools)
+    // Evals are about the chat; voice isn't used, so they need no Groq key.
+    .overrideProvider(SpeechToTextProvider)
+    .useValue(noSpeechToText)
     .compile();
   const app = moduleRef.createNestApplication({ logger: ['error'] });
   await app.listen(options.port ?? 0, '127.0.0.1');

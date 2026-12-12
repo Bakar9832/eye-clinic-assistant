@@ -10,6 +10,7 @@ import { CardView, type Offer } from '../components/cards';
 import { Skeleton } from '../components/Skeleton';
 import { LogoMark } from '../components/LogoMark';
 import { TimeText } from '../components/TimeText';
+import { MicButton, useVoiceInput, VoiceStatus } from '../voice/VoiceInput';
 
 interface Bubble {
   role: 'user' | 'assistant' | 'error';
@@ -52,6 +53,16 @@ export function ChatPage() {
   const [busy, setBusy] = useState(false);
   const [slow, setSlow] = useState(false);
   const end = useRef<HTMLDivElement>(null);
+  const messageBox = useRef<HTMLInputElement>(null);
+  // Spoken text goes into the box (after anything already typed) for the patient to check
+  // and send; it is never sent by itself. Focus moves to the box, ready to edit.
+  const voice = useVoiceInput({
+    loggedIn: Boolean(me),
+    onText: (spoken) => {
+      setInput((typed) => (typed.trim() ? `${typed.trimEnd()} ${spoken}` : spoken).slice(0, 1000));
+      requestAnimationFrame(() => messageBox.current?.focus());
+    },
+  });
   // Until we know who is chatting, the conversation key isn't final: a message sent then
   // was wiped when the login check answered (seen on a cold start). So wait for it.
   const connecting = me === undefined;
@@ -232,6 +243,7 @@ export function ChatPage() {
 
         <form onSubmit={submit} className="flex shrink-0 items-center gap-2 rounded-2xl border border-line bg-white p-2 pl-4 shadow-md focus-within:border-accent focus-within:ring-4 focus-within:ring-accent/10">
           <input
+            ref={messageBox}
             aria-label="Message"
             value={input}
             maxLength={1000}
@@ -240,6 +252,7 @@ export function ChatPage() {
             placeholder={connecting ? 'Connecting…' : 'e.g. Book an eye test with Dr Ayesha next Tuesday morning'}
             className="min-w-0 flex-1 bg-transparent py-2 focus:outline-none focus-visible:outline-none disabled:cursor-not-allowed"
           />
+          <MicButton voice={voice} disabled={connecting} />
           <button
             aria-label="Send"
             disabled={busy || connecting || !input.trim()}
@@ -248,6 +261,7 @@ export function ChatPage() {
             <ArrowUp aria-hidden className="size-4" />
           </button>
         </form>
+        <VoiceStatus voice={voice} />
       </div>
 
       <aside aria-label="Your visit and the clinic" className="hidden w-80 shrink-0 overflow-y-auto xl:block">

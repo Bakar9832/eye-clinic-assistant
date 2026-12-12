@@ -16,6 +16,7 @@ import { Clock } from '../src/clock.js';
 import { PrismaClient } from '../src/generated/prisma/client.js';
 import { EmailSender, type Email } from '../src/notifications/email-sender.js';
 import { testPrisma } from '../src/testing-db.js';
+import { SpeechToTextProvider, speechToTextFromEnv, type AudioInput } from '../src/voice/speech-to-text.js';
 
 export const ZONE = 'Asia/Karachi';
 
@@ -78,12 +79,24 @@ export class FakeAgent extends AgentClient {
   }
 }
 
+/** Stands in for Groq: records what it was sent and answers with `respond`. No network. */
+export class FakeSpeechToText extends SpeechToTextProvider {
+  calls: AudioInput[] = [];
+  respond: (audio: AudioInput) => Promise<{ text: string }> = async () => ({ text: 'Book me an eye test on Friday.' });
+
+  async transcribe(audio: AudioInput) {
+    this.calls.push(audio);
+    return this.respond(audio);
+  }
+}
+
 export interface TestApp {
   app: INestApplication;
   prisma: PrismaClient;
   clock: FakeClock;
   inbox: FakeInbox;
   agent: FakeAgent;
+  speech: FakeSpeechToText;
   /** e.g. http://127.0.0.1:53211 */
   baseUrl: string;
   /** A fresh client with no cookies. */
@@ -96,11 +109,18 @@ export interface TestApp {
 /** Tests start on 1 Jan 2030; the bookable test days are after that. */
 const START = new Date('2030-01-01T05:00:00Z');
 
-/** `prisma`: a client of your own, e.g. one that logs its queries. */
-export async function createTestApp(prisma: PrismaClient = testPrisma()): Promise<TestApp> {
+/**
+ * `prisma`: a client of your own, e.g. one that logs its queries.
+ * `realSpeechToText`: use Groq for real (the one voice test that needs it); otherwise a fake.
+ */
+export async function createTestApp(
+  prisma: PrismaClient = testPrisma(),
+  options: { realSpeechToText?: boolean } = {},
+): Promise<TestApp> {
   const clock = new FakeClock(START);
   const inbox = new FakeInbox();
   const agent = new FakeAgent();
+  const speech = new FakeSpeechToText();
 
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(PrismaClient)
@@ -111,6 +131,8 @@ export async function createTestApp(prisma: PrismaClient = testPrisma()): Promis
     .useValue(inbox)
     .overrideProvider(AgentClient)
     .useValue(agent)
+    .overrideProvider(SpeechToTextProvider)
+    .useValue(options.realSpeechToText ? speechToTextFromEnv() : speech)
     .compile();
   const app = moduleRef.createNestApplication();
   await app.listen(0, '127.0.0.1');
@@ -122,6 +144,7 @@ export async function createTestApp(prisma: PrismaClient = testPrisma()): Promis
     clock,
     inbox,
     agent,
+    speech,
     baseUrl: `http://127.0.0.1:${port}`,
     http: () => request(app.getHttpServer()),
     browser: () => request.agent(app.getHttpServer()),
@@ -131,6 +154,8 @@ export async function createTestApp(prisma: PrismaClient = testPrisma()): Promis
       agent.healthChecks = 0;
       agent.healthy = true;
       agent.respond = async () => ({ reply: 'OK', cards: [] });
+      speech.calls = [];
+      speech.respond = async () => ({ text: 'Book me an eye test on Friday.' });
       clock.set(START);
       return seedClinic(prisma, ZONE);
     },
