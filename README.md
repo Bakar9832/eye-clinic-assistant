@@ -18,6 +18,7 @@ A live version is running for reviewers. Ask me for a tester login.
 
 **For patients**
 - Chat with the assistant to book, move or cancel appointments, or ask "when is Dr Sana free?"
+- Speak instead of typing: the speech becomes text in the message box, to check before sending
 - Confirm bookings with one tap from an offer card the assistant shows in the chat
 - See results once the doctor has recorded them, after a date-of-birth check
 - Book without the assistant from a public calendar that shows free times only
@@ -44,6 +45,16 @@ These rules live in code, not in the prompt, so the model cannot talk its way ar
 | Every refusal and every guardrail event is written to a log staff can review. | `guardrail_events` table |
 
 Staff can tune the limits (appointments per day, changes per window, daily chat cap, stall threshold) from the Settings page.
+
+## Voice input
+
+Logged-in patients can tap **Speak**, say their message, and tap **Stop** (or it stops by itself after 60 seconds). The browser records with `MediaRecorder` (WebM, or MP4 on Safari) and uploads the file to `POST /voice/transcribe` on the clinic API. The API sends it to Groq's hosted Whisper and returns the text, which goes into the message box. **Nothing is sent automatically:** the patient reads it, fixes anything misheard, and presses Send. From there it is an ordinary chat message, so the agent, the guardrails and the booking rules treat spoken and typed messages the same way.
+
+- **Audio is never stored.** It stays in memory for the length of one request: not on disk, not in the database, not in the logs. The log records the length and the outcome, never the words. (The audio does go to Groq to be transcribed.)
+- **Checked before it is sent on:** logged-in patients only, at most 3 recordings a minute per patient, 25 MB at most, the file's first bytes must be one of WebM, Ogg, FLAC, WAV, MP3 or MP4/M4A, and files that state their length must be 65 seconds or less.
+- **Behind one interface.** The endpoint depends on `SpeechToTextProvider`, not on Groq, so a local Whisper would be a new class and a `.env` change.
+- **Free tier.** Groq's free tier accepts files up to 25 MB. Its docs list about 20 requests a minute and 2,000 a day for the Whisper models, plus a cap on audio seconds per hour and per day. Check your account's limits at console.groq.com/settings/limits. When Groq says it is busy, the patient is told to type instead.
+- **Future work:** streaming (text appearing while the patient speaks) and spoken replies (text to speech).
 
 ## Architecture
 
@@ -78,6 +89,7 @@ How one message flows:
 | Web app | React, Vite, TanStack Query, Tailwind CSS |
 | Staff API | GraphQL with DataLoader |
 | Email | SMTP (Brevo live, Mailpit locally) |
+| Speech to text | Groq Whisper (OpenAI-compatible API), browser `MediaRecorder` |
 | Hosting | Vercel (web), Render (API and agent), Supabase (Postgres) |
 
 Data model highlight: an appointment is a sequence of steps, each holding one resource (a doctor, a technician, a scan room) for a time range. A PostgreSQL exclusion constraint makes double booking impossible at the database level.
@@ -86,10 +98,10 @@ Data model highlight: an appointment is a sequence of steps, each holding one re
 
 | Suite | Tests |
 |---|---|
-| API unit and database (Vitest) | 226 |
-| API over HTTP against a real Postgres (Vitest + supertest) | 218 |
+| API unit and database (Vitest) | 240 |
+| API over HTTP against a real Postgres (Vitest + supertest) | 237 |
 | Agent (pytest) | 31 |
-| Web app (Vitest + Testing Library) | 101 |
+| Web app (Vitest + Testing Library) | 115 |
 | Browser end to end (Playwright) | 17 |
 
 All of these run in GitHub Actions on every push.
@@ -105,7 +117,7 @@ Scoring is done by code that checks the database, so a case only passes if the a
 Needs Node 24, Python 3.14, PostgreSQL (with `btree_gist`), Ollama and Mailpit.
 
 ```powershell
-copy .env.example .env    # fill in the values
+copy .env.example .env    # fill in the values (voice needs a free Groq key: GROQ_API_KEY)
 cd api;   npm ci; npx prisma migrate deploy; npm run db:seed; cd ..
 cd web;   npm ci; cd ..
 cd agent; python -m venv .venv; .venv\Scripts\python -m pip install -e ".[dev]"; cd ..
@@ -125,7 +137,9 @@ cd web;   npm run dev
 - Hosted on free tiers, so the first request after a quiet period can take about a minute.
 - The urgent-symptom check matches keywords and does not understand grammar ("I don't have sudden vision loss" still matches). This is deliberate: a false alarm is safer than a missed one.
 - A small local model sometimes struggles with relative dates such as "next Tuesday morning".
-- Not built yet: SMS, voice and Telegram channels.
+- Not built yet: SMS and Telegram channels, streaming voice input and spoken replies.
+- The voice rate limit is kept in the API's memory, so it starts again when the server restarts and would not be shared across several servers.
+- Browser recordings (WebM) usually don't state their length, so for those the 60-second limit is enforced by the browser and the size limit, not by reading the file.
 
 ## Author
 

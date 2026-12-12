@@ -59,6 +59,11 @@ export async function api<T>(
     throw new ApiError(0, 'NETWORK', FRIENDLY.NETWORK);
   }
 
+  return readResponse<T>(res);
+}
+
+/** The API's answer, or an ApiError with a message the patient can act on. */
+async function readResponse<T>(res: Response): Promise<T> {
   if (res.status === 204) return undefined as T;
   const data = (await res.json().catch(() => null)) as Record<string, unknown> | null;
 
@@ -70,6 +75,39 @@ export async function api<T>(
     throw new ApiError(res.status, code, message, reasons, data ?? {});
   }
   return data as T;
+}
+
+/** The file extension the API and the speech service expect for a recording's type. */
+function recordingName(type: string): string {
+  const base = type.split(';')[0];
+  const ext = base.endsWith('/mp4') ? 'm4a' : base.endsWith('/ogg') ? 'ogg' : base.endsWith('/wav') ? 'wav' : base.endsWith('/mpeg') ? 'mp3' : 'webm';
+  return `recording.${ext}`;
+}
+
+/**
+ * Voice input: uploads one recording and returns the text. multipart/form-data, because
+ * that's how a file travels in a request: the body is split into named parts, here one
+ * part called "file". The browser writes the Content-Type (with the boundary between
+ * parts) itself, so it isn't set here. X-Voice-Upload is the API's CSRF check for uploads.
+ */
+export async function transcribeRecording(recording: Blob): Promise<string> {
+  const form = new FormData();
+  form.append('file', recording, recordingName(recording.type));
+  let res: Response;
+  try {
+    res = await fetch('/voice/transcribe', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'X-Voice-Upload': '1' },
+      body: form,
+      signal: AbortSignal.timeout(45_000),
+    });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'TimeoutError') throw new ApiError(0, 'TIMEOUT', FRIENDLY.TIMEOUT);
+    throw new ApiError(0, 'NETWORK', FRIENDLY.NETWORK);
+  }
+  const { text } = await readResponse<{ text: string }>(res);
+  return text;
 }
 
 /** The text to show for any error. */

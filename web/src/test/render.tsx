@@ -11,6 +11,9 @@ interface ApiCall {
   method: string;
   path: string;
   body: Record<string, unknown> | undefined;
+  /** A file upload's parts (FormData body), e.g. the voice recording. */
+  form?: FormData;
+  headers?: Record<string, string>;
 }
 
 type Reply = { status?: number; body?: unknown };
@@ -54,6 +57,8 @@ export function mockApi(routes: Record<string, Handler>) {
         method: init?.method ?? 'GET',
         path: url.pathname + url.search,
         body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined,
+        form: init?.body instanceof FormData ? init.body : undefined,
+        headers: init?.headers as Record<string, string> | undefined,
       };
       calls.push(call);
       const handler = all[`${call.method} ${url.pathname}`];

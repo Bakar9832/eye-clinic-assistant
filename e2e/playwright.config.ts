@@ -30,6 +30,9 @@ const apiEnv = {
   NOTIFICATIONS_EVERY_SECONDS: '0',
   RETENTION_EVERY_HOURS: '0',
   TRUST_PROXY_HOPS: '0',
+  // The API refuses to start without these; the browser tests never record audio, so no real key.
+  GROQ_API_KEY: 'e2e-only-not-a-real-key',
+  STT_MODEL: 'whisper-large-v3-turbo',
 } as Record<string, string>;
 
 const BASE_URL = `http://127.0.0.1:${PORTS.web}`;

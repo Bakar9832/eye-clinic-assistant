@@ -1,5 +1,6 @@
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { APP_FILTER, APP_PIPE } from '@nestjs/core';
+import { ThrottlerModule } from '@nestjs/throttler';
 import cookieParser from 'cookie-parser';
 import { AdminController } from './admin/admin.controller.js';
 import { AgentTokenService } from './agent/agent-token.service.js';
@@ -41,9 +42,16 @@ import { StaffAuthController } from './staff/staff-auth.controller.js';
 import { StaffBookingsController } from './staff/staff-bookings.controller.js';
 import { StaffClinicController } from './staff/staff-clinic.controller.js';
 import { StaffGuard } from './staff/staff.guard.js';
+import { SpeechToTextProvider, speechToTextFromEnv } from './voice/speech-to-text.js';
+import { PatientThrottlerGuard, VOICE_LIMIT, VoiceController } from './voice/voice.controller.js';
 
 @Module({
-  imports: [PrismaModule, StaffGraphQLModule],
+  imports: [
+    PrismaModule,
+    StaffGraphQLModule,
+    // Used only where PatientThrottlerGuard is applied (voice); other limits are counted in the database.
+    ThrottlerModule.forRoot([{ ttl: VOICE_LIMIT.perMs, limit: VOICE_LIMIT.requests }]),
+  ],
   controllers: [
     ClinicController,
     AppointmentTypesController,
@@ -59,6 +67,7 @@ import { StaffGuard } from './staff/staff.guard.js';
     McpController,
     ChatController,
     HealthController,
+    VoiceController,
   ],
   providers: [
     AvailabilityService,
@@ -73,6 +82,7 @@ import { StaffGuard } from './staff/staff.guard.js';
     AuthService,
     SessionGuard,
     StaffGuard,
+    PatientThrottlerGuard,
     NotificationsService,
     NotificationsWorker,
     RetentionService,
@@ -85,6 +95,8 @@ import { StaffGuard } from './staff/staff.guard.js';
     { provide: EmailSender, useFactory: () => emailSenderFromEnv() },
     // A factory: HttpAgentClient's constructor takes optional test seams, not Nest providers.
     { provide: AgentClient, useFactory: () => new HttpAgentClient() },
+    // Runs at startup: without GROQ_API_KEY and STT_MODEL the API refuses to start.
+    { provide: SpeechToTextProvider, useFactory: () => speechToTextFromEnv() },
     { provide: APP_FILTER, useClass: SchedulingErrorFilter },
     { provide: APP_PIPE, useFactory: createValidationPipe },
   ],
