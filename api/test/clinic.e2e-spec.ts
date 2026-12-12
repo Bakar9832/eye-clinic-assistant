@@ -9,6 +9,8 @@ import { AppModule } from '../src/app.module.js';
 import { BookingService } from '../src/booking/booking.service.js';
 import { PrismaClient } from '../src/generated/prisma/client.js';
 import { testPrisma } from '../src/testing-db.js';
+import { SpeechToTextProvider } from '../src/voice/speech-to-text.js';
+import { FakeSpeechToText } from './harness.js';
 
 // A Monday far enough ahead that it is never "in the past" when the tests run.
 const DAY = '2030-01-07';
@@ -22,6 +24,9 @@ beforeAll(async () => {
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(PrismaClient)
     .useValue(prisma)
+    // No Groq key needed (CI has none), and no real calls.
+    .overrideProvider(SpeechToTextProvider)
+    .useValue(new FakeSpeechToText())
     .compile();
   app = moduleRef.createNestApplication();
   await app.init();
