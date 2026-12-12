@@ -145,12 +145,12 @@ describe('POST /voice/transcribe', () => {
     expect(t.speech.calls).toHaveLength(0);
   });
 
-  it('V12. three a minute per patient; the fourth is refused, another patient is unaffected', async () => {
+  it('V12. five a minute per patient; the sixth is refused, another patient is unaffected', async () => {
     const first = await patient();
-    for (let i = 0; i < 3; i++) await upload(first, webm()).expect(200);
-    const fourth = await upload(first, webm()).expect(429);
-    expect(fourth.body.error).toBe('RATE_LIMITED');
-    expect(t.speech.calls).toHaveLength(3);
+    for (let i = 0; i < 5; i++) await upload(first, webm()).expect(200);
+    const sixth = await upload(first, webm()).expect(429);
+    expect(sixth.body.error).toBe('RATE_LIMITED');
+    expect(t.speech.calls).toHaveLength(5);
 
     const second = await patient();
     await upload(second, webm()).expect(200);

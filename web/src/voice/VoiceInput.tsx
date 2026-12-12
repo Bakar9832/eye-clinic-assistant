@@ -72,8 +72,8 @@ export function useVoiceInput({ loggedIn, onText }: { loggedIn: boolean; onText:
 type Voice = ReturnType<typeof useVoiceInput>;
 
 /**
- * One large button: tap to start, tap again to stop. A real <button>, so Enter and Space
- * work and screen readers announce it; the visible word changes with it ("Speak"/"Stop").
+ * A microphone button the size of Send: tap to start, tap again to stop. A real <button>,
+ * so Enter and Space work; its label (read aloud, and shown on hover) changes with it.
  * type="button" so it never submits the chat form.
  */
 export function MicButton({ voice, disabled }: { voice: Voice; disabled?: boolean }) {
@@ -87,7 +87,8 @@ export function MicButton({ voice, disabled }: { voice: Voice; disabled?: boolea
       disabled={disabled || transcribing || asking}
       aria-label={label}
       aria-pressed={recording}
-      className={`flex h-12 shrink-0 items-center gap-2 rounded-xl px-4 text-base font-medium focus-visible:outline-none focus-visible:ring-4 disabled:cursor-not-allowed disabled:opacity-60 ${
+      title={label}
+      className={`grid size-10 shrink-0 place-items-center rounded-xl focus-visible:outline-none focus-visible:ring-4 disabled:cursor-not-allowed disabled:opacity-60 ${
         recording
           ? 'bg-danger text-white hover:bg-red-800 focus-visible:ring-red-200'
           : 'border border-line bg-white text-ink hover:bg-slate-50 focus-visible:ring-accent/20'
@@ -100,7 +101,6 @@ export function MicButton({ voice, disabled }: { voice: Voice; disabled?: boolea
       ) : (
         <Mic aria-hidden className="size-5" />
       )}
-      <span>{recording ? 'Stop' : 'Speak'}</span>
     </button>
   );
 }
@@ -112,7 +112,7 @@ export function VoiceStatus({ voice }: { voice: Voice }) {
       <p role="status" className="mt-2 flex items-center gap-2 text-base text-danger">
         <span aria-hidden className="size-2.5 animate-pulse rounded-full bg-danger" />
         {/* The ticking time is hidden from screen readers, so they announce "Recording" once, not every second. */}
-        Recording <span aria-hidden>{clock(voice.seconds)} of {clock(MAX_SECONDS)}</span>. Tap Stop when you're done.
+        Recording <span aria-hidden>{clock(voice.seconds)} of {clock(MAX_SECONDS)}</span>. Tap the red button when you're done.
       </p>
     );
   }

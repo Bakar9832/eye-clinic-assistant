@@ -184,13 +184,14 @@ function SlotChoicesCard({
   return (
     <section aria-label="Free times" className="card space-y-3 p-4">
       <p className="text-sm text-ink-muted">{card.typeName}: tap a time to book it</p>
-      <div className="flex flex-wrap gap-2">
+      {/* An even grid: every time is the same width, whatever its text. */}
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(12.5rem,1fr))] gap-2">
         {card.slots.map((s) => (
           <button
             key={s.start}
             onClick={() => onPick({ type: 'booking_offer', typeCode: card.typeCode, typeName: card.typeName, start: s.start, doctorId: s.doctorId, doctor: s.doctor })}
             disabled={!active}
-            className="rounded-full border border-accent-line bg-accent-soft px-3.5 py-1.5 text-left font-medium text-accent hover:border-accent hover:bg-white disabled:opacity-50"
+            className="rounded-xl border border-accent-line bg-accent-soft px-3.5 py-2 text-left font-medium text-accent hover:border-accent hover:bg-white disabled:opacity-50"
           >
             <TimeText iso={s.start} />
             {s.doctor && <span className="block text-xs text-ink-muted">{s.doctor}</span>}
