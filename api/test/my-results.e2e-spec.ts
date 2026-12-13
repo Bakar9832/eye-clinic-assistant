@@ -3,7 +3,7 @@
 
 import { DateTime } from 'luxon';
 import { seedClinic } from '../prisma/clinic-data.js';
-import { createTestApp, login, staffLogin, ZONE, type TestApp } from './harness.js';
+import { checkIn, createTestApp, login, staffLogin, type TestApp, ZONE } from './harness.js';
 
 let t: TestApp;
 let clinic: Awaited<ReturnType<typeof seedClinic>>;
@@ -35,6 +35,7 @@ async function resultFor(email: string, note = TRICKY_NOTE) {
     .expect(201);
   t.clock.set(local('09:20'));
   const ayesha = await staffLogin(t, 'dr.ayesha@clinic.example');
+  await checkIn(t, booked.body.id);
   await ayesha.post(`/staff/appointments/${booked.body.id}/outcome`).send({ code: 'NO_CHANGE', patientNote: note }).expect(201);
   return { appointmentId: booked.body.id as string, ayesha };
 }
@@ -151,7 +152,7 @@ describe('reading the result', () => {
 
     const actions = (await t.prisma.auditEvent.findMany({ where: { actorId: clinic.patients.demo.id } })).map((e) => e.action);
     expect(actions).toEqual(expect.arrayContaining(['DOB_CHECK_FAILED', 'DOB_CHECK_PASSED', 'RESULTS_VIEWED']));
-    const everything = JSON.stringify(await t.prisma.auditEvent.findMany());
+    const everything = JSON.stringify(await t.prisma.auditEvent.findMany({ omit: { seq: true } }));
     expect(everything).not.toContain('1999-09-09');
     expect(everything).not.toContain(DEMO_DOB);
   });

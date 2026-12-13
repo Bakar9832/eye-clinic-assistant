@@ -25,10 +25,14 @@ A live version is running for reviewers. Ask me for a tester login.
 - Sign up with an emailed code, log in with email and password, reset a forgotten password
 
 **For clinic staff (`/admin`)**
-- Schedule with "attention needed" badges for bookings made in urgent conversations
+- A daily view with quick actions on each visit: confirm, check in, check out, no-show, move, cancel, change the doctor, and merge two bookings into one. Each action appears only when the staff member's role and the visit's status allow it
+- Book for a patient, registering a walk-in with just a name, date of birth and an email or a phone
+- Doctors see their own exams and record the outcome, which completes the visit
+- "Attention needed" badges for bookings made in urgent conversations
 - Handoffs queue (urgent first) for call-backs and anything the assistant passed on
 - Guardrails log: every blocked action, urgent symptom, stalled conversation and limit hit
-- Settings: clinic hours, staff, appointment lengths, and the assistant's limits
+- Settings: clinic hours, staff accounts, appointment lengths, and the assistant's limits
+- Audit log (admins): who did what, when, from where and why, with the record before and after
 
 ## How the AI is kept safe
 
@@ -45,6 +49,63 @@ These rules live in code, not in the prompt, so the model cannot talk its way ar
 | Every refusal and every guardrail event is written to a log staff can review. | `guardrail_events` table |
 
 Staff can tune the limits (appointments per day, changes per window, daily chat cap, stall threshold) from the Settings page.
+
+## Roles, permissions and the audit log
+
+### Roles
+
+There are four fixed roles. Patients and staff are separate tables with separate logins, so a patient session can never become a staff one.
+
+| Role | Can | Cannot |
+|---|---|---|
+| **Patient** | Book, move and cancel their own appointments; see their own results after a date-of-birth check; ask for a call-back | See or change anyone else's data; there is no route that takes a patient id from them |
+| **Staff** (reception) | Search and register patients; book, move, cancel and merge for any patient; change the doctor; confirm, check in, check out, mark no-shows; work the Handoffs queue | Record outcomes; change settings or accounts; read the audit log |
+| **Doctor** | See their own schedule and their own patients; record and correct the outcome of their own exams | See other doctors' patients; book or change appointments |
+| **Admin** | Everything staff can do, plus staff accounts, working hours, settings and the audit log | Record outcomes (that stays with the doctor who examined the patient) |
+
+Every permission is listed once, in [`api/src/auth/permissions.ts`](api/src/auth/permissions.ts). Each REST route and GraphQL resolver names the permission it needs with `@Requires(...)`, and the guards look it up in that map. A route with no `@Requires` and no `@Public` is refused, and a test scans every controller and resolver to make sure each one says which it is. The staff app gets the same list from `/staff/me` and only hides buttons with it; the API checks again every time.
+
+The admin creates each staff account; there are no shared logins. The new person gets an emailed code and chooses their own password.
+
+### Appointment status
+
+```mermaid
+stateDiagram-v2
+    [*] --> BOOKED
+    BOOKED --> CONFIRMED: confirm (before it starts)
+    BOOKED --> CHECKED_IN: check in (on the day)
+    CONFIRMED --> CHECKED_IN: check in (on the day)
+    CHECKED_IN --> COMPLETED: doctor records the outcome,<br/>or check-out for a visit with no exam
+    BOOKED --> NO_SHOW: no-show (once it has started)
+    CONFIRMED --> NO_SHOW: no-show (once it has started)
+    BOOKED --> CANCELLED: cancel or merge
+    CONFIRMED --> CANCELLED: cancel or merge
+    COMPLETED --> [*]
+    NO_SHOW --> [*]
+    CANCELLED --> [*]
+```
+
+One function, `nextStatus(status, event)` in [`api/src/appointments/status.ts`](api/src/appointments/status.ts), decides which moves are allowed; everything else asks it. Each change is a conditional update ("only if the status is still one this event allows"), so two people clicking at once change it once. A no-show frees the rest of the visit's time and leaves a task in Handoffs to contact the patient.
+
+### Audit log
+
+- **Append-only.** Database triggers refuse `UPDATE`, `DELETE` and `TRUNCATE` on `audit_events`, so not even a bug in the API can change history.
+- **In the same transaction as the change.** If the audit entry can't be written, the change is rolled back.
+- **What it records:** who (id and role), the action, the record, before and after, the reason, the time, and the source (web, agent, staff or system). Reads of patient data are logged too: a staff member opening a patient, a patient viewing results, an admin reading the log.
+- **What it leaves out:** the doctor's note, dates of birth, passwords, codes and free-text messages. A list of forbidden keys is checked on every write.
+- **Reasons are required** for staff cancelling, moving, changing the doctor and merging.
+- **Admins only**, through a page with filters.
+
+### Why it is built this way
+
+- **One permission map, not role checks around the code.** "Can reception merge?" has one answer in one file, and a new route can't be added without choosing a permission.
+- **The backend decides; the frontend only hides.** A hidden button is a convenience. Anyone can send a request without the app, so every route checks for itself.
+- **One state machine.** Status rules spread across controllers drift apart. In one function they can be tested exhaustively, including every move that must be refused.
+- **Audit in the same transaction.** A log written afterwards can miss changes when something fails in between. Written together, the log and the data can't disagree.
+- **The outcome completes an exam.** Staff can't mark an exam done without the doctor's result, so "completed" always means the patient has a result.
+- **Merging never stretches or duplicates.** Merging two bookings keeps one visit of the normal length, at one of the two times, and cancels the other with a link to the visit kept, in one transaction. If the time isn't free, nothing changes.
+
+In production the API would also connect with a database role that has only `INSERT` and `SELECT` on `audit_events`, so the database itself enforces the rule, not just the triggers.
 
 ## Voice input
 
@@ -98,11 +159,13 @@ Data model highlight: an appointment is a sequence of steps, each holding one re
 
 | Suite | Tests |
 |---|---|
-| API unit and database (Vitest) | 240 |
-| API over HTTP against a real Postgres (Vitest + supertest) | 237 |
+| API unit and database (Vitest) | 428 |
+| API over HTTP against a real Postgres (Vitest + supertest) | 294 |
 | Agent (pytest) | 31 |
-| Web app (Vitest + Testing Library) | 115 |
-| Browser end to end (Playwright) | 17 |
+| Web app (Vitest + Testing Library) | 148 |
+| Browser end to end (Playwright) | 19 |
+
+The permission tests try routes as each role, and include a patient trying to read and change another patient's appointments, results and profile, over REST, GraphQL and the agent's tools.
 
 All of these run in GitHub Actions on every push.
 
@@ -123,6 +186,17 @@ cd web;   npm ci; cd ..
 cd agent; python -m venv .venv; .venv\Scripts\python -m pip install -e ".[dev]"; cd ..
 ```
 
+The seed (synthetic people only) creates one account per role, all using the passwords you set in `.env` (`SEED_PATIENT_PASSWORD`, `SEED_STAFF_PASSWORD`):
+
+| Role | Login |
+|---|---|
+| Patient | `demo.patient@example.com` |
+| Staff | `reception@clinic.example` |
+| Doctor | `dr.ayesha@clinic.example` |
+| Admin | `admin@clinic.example` |
+
+It also fills **today** (on a weekday, when the doctors work) with a realistic day, written through the real booking, status and outcome code, so the audit log shows it too. Earlier visits are completed with a result (or a no-show with its Handoffs task), one patient is checked in and waiting for Dr Ayesha, and later ones are booked or confirmed. One patient is booked twice on the next weekday, ready to merge. The day is relative to when you seed, so seed again for a fresh one.
+
 Then start each part in its own terminal:
 
 ```powershell
@@ -139,6 +213,9 @@ cd web;   npm run dev
 - A small local model sometimes struggles with relative dates such as "next Tuesday morning".
 - Not built yet: SMS and Telegram channels, streaming voice input and spoken replies.
 - The voice rate limit is kept in the API's memory, so it starts again when the server restarts and would not be shared across several servers.
+- A patient registered at the desk with only a phone number can't log in online and gets no email reminders. SMS isn't built.
+- Staff can override working hours when booking, but not yet when moving a booking.
+- A doctor added by an admin has no working hours until the admin sets them.
 - Browser recordings (WebM) usually don't state their length, so for those the 60-second limit is enforced by the browser and the size limit, not by reading the file.
 
 ## Author

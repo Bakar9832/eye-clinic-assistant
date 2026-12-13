@@ -58,7 +58,7 @@ async function main() {
   });
   await prisma.staffUser.upsert({
     where: { email: EMAILS.staff },
-    create: { email: EMAILS.staff, displayName: 'Reception (testers)', role: 'RECEPTION', passwordHash: await hashPassword(password) },
+    create: { email: EMAILS.staff, displayName: 'Reception (testers)', role: 'STAFF', passwordHash: await hashPassword(password) },
     update: { passwordHash: await hashPassword(password), active: true },
   });
   const patient = await prisma.patient.upsert({

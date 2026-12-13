@@ -33,13 +33,18 @@ const toAppointment = (a: AppointmentRow): Appointment => ({
 export class StaffDashboardService {
   constructor(private readonly prisma: PrismaClient) {}
 
-  async doctors(): Promise<Doctor[]> {
-    const rows = await this.prisma.resource.findMany({ where: { kind: 'OPTOMETRIST', active: true }, orderBy: { displayName: 'asc' } });
+  /** onlyId: a doctor's own scope (see scheduleScope); null for everyone. */
+  async doctors(onlyId: string | null = null): Promise<Doctor[]> {
+    const rows = await this.prisma.resource.findMany({
+      where: { kind: 'OPTOMETRIST', active: true, ...(onlyId ? { id: onlyId } : {}) },
+      orderBy: { displayName: 'asc' },
+    });
     return rows.map((r) => ({ id: r.id, name: r.displayName }));
   }
 
-  async doctor(id: string): Promise<Doctor> {
-    const row = UUID.test(id) ? await this.prisma.resource.findFirst({ where: { id, kind: 'OPTOMETRIST' } }) : null;
+  /** Another doctor, outside onlyId's scope, reads as not found: no hint that it exists. */
+  async doctor(id: string, onlyId: string | null = null): Promise<Doctor> {
+    const row = UUID.test(id) && (!onlyId || onlyId === id) ? await this.prisma.resource.findFirst({ where: { id, kind: 'OPTOMETRIST' } }) : null;
     if (!row) throw notFound('Doctor');
     return { id: row.id, name: row.displayName };
   }
@@ -92,7 +97,7 @@ export class StaffDashboardService {
     const rows = await this.prisma.patient.findMany({
       where: { id: { in: [...ids] } },
       // Selected field by field, so a date of birth can't be read here by accident.
-      select: { id: true, fullName: true, email: true },
+      select: { id: true, fullName: true, email: true, phone: true },
     });
     return new Map(rows.map((p) => [p.id, p]));
   }

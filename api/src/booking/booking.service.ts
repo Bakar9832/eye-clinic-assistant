@@ -1,6 +1,8 @@
-import { Injectable } from '@nestjs/common';
+import { HttpStatus, Injectable } from '@nestjs/common';
+import { httpError } from '../http/http-error.js';
 import { DateTime } from 'luxon';
 import { AuditService, SYSTEM, type Actor } from '../audit/audit.service.js';
+import { appointmentState } from '../audit/snapshots.js';
 import { AvailabilityService, type SlotQuery } from '../availability/availability.service.js';
 import type { Slot } from '../availability/types.js';
 import { clinicSettings } from '../clinic-settings.js';
@@ -9,6 +11,7 @@ import { isOverlapViolation, isUniqueViolation } from '../prisma/db-errors.js';
 import { SchedulingError, type Reason } from '../scheduling-error.js';
 import { recordGuardrail } from '../guardrails/guardrails.js';
 import { generateReference } from './reference.js';
+import { ACTIVE, nextStatus, statusesFor } from '../appointments/status.js';
 
 export interface BookingRequest {
   typeCode: string;
@@ -26,6 +29,21 @@ export interface RescheduleRequest {
   start: Date;
   /** Omitted = keep the same doctor. */
   doctorId?: string;
+  /** Why. Optional for a patient; staff must give one (the audit log refuses otherwise). */
+  reason?: string;
+  /** How the audit log names it: a move, or staff changing only the doctor. */
+  action?: 'APPOINTMENT_RESCHEDULED' | 'DOCTOR_CHANGED';
+}
+
+/** Staff merge two visits of one patient into one: `otherId` is cancelled, `keepId` kept. */
+export interface MergeRequest {
+  keepId: string;
+  otherId: string;
+  /** The kept visit's time, on the same day. Omitted = where it already is. */
+  start?: Date;
+  /** The kept visit's doctor. Omitted = its current one. */
+  doctorId?: string;
+  reason: string;
 }
 
 /** How many times to retry when another booking grabbed a resource at the same moment. */
@@ -100,11 +118,14 @@ export class BookingService {
     if (!request.override) throw new SchedulingError('OVERRIDE_REQUIRED', warnings);
 
     try {
-      return await this.createAppointment(patientId, type.id, slot, actor, {
-        override: true,
-        reason: request.override.reason,
-        warnings: warnings.map((w) => w.message),
-      });
+      return await this.createAppointment(
+        patientId,
+        type.id,
+        slot,
+        actor,
+        { override: true, warnings: warnings.map((w) => w.message) },
+        request.override.reason,
+      );
     } catch (error) {
       if (isOverlapViolation(error)) throw slotTaken();
       throw error;
@@ -135,9 +156,10 @@ export class BookingService {
       include: { appointmentType: true, allocations: { where: { active: true }, include: { resource: true } } },
     });
     if (!appointment) throw notFound();
-    if (appointment.status !== 'BOOKED' || appointment.startsAt <= now) throw notChangeable();
+    if (!nextStatus(appointment.status, 'RESCHEDULE') || appointment.startsAt <= now) throw notChangeable();
     await this.refuseTooManyChanges(patientId, now, actor);
-    await this.refuseOverDailyLimit(patientId, request.start, now, appointmentId);
+    // A patient's rule: staff moving a visit aren't held to it (as with staff bookings).
+    if (actor.type !== 'STAFF') await this.refuseOverDailyLimit(patientId, request.start, now, appointmentId);
 
     const doctorId =
       request.doctorId ?? appointment.allocations.find((a) => a.resource.kind === 'OPTOMETRIST')?.resourceId;
@@ -151,25 +173,18 @@ export class BookingService {
 
     return this.placeOnSlot(query, request.start, now, (slot) =>
       this.prisma.$transaction(async (tx) => {
-        // Checked again inside the transaction: it may have been cancelled meanwhile.
-        const { count } = await tx.appointment.updateMany({
-          where: { id: appointmentId, patientId, status: 'BOOKED', startsAt: { gt: now } },
-          data: { startsAt: slot.start, endsAt: slot.end },
-        });
-        if (count === 0) throw notChangeable();
-
-        // Release the old holds first, so the new ones can overlap them (10:00 → 10:15).
-        await tx.resourceAllocation.updateMany({ where: { appointmentId, active: true }, data: { active: false } });
-        await tx.resourceAllocation.createMany({
-          data: slot.assignments.map((a) => ({ appointmentId, resourceId: a.resourceId, startsAt: a.start, endsAt: a.end })),
-        });
+        const before = await appointmentState(tx, appointmentId);
+        await this.moveInTx(tx, appointmentId, patientId, slot, now);
         await this.audit.record(
           {
             actor,
-            action: 'APPOINTMENT_RESCHEDULED',
+            action: request.action ?? 'APPOINTMENT_RESCHEDULED',
             entityType: 'Appointment',
             entityId: appointmentId,
             details: { from: appointment.startsAt.toISOString(), to: slot.start.toISOString() },
+            reason: request.reason,
+            before,
+            after: await appointmentState(tx, appointmentId),
           },
           tx,
         );
@@ -181,34 +196,171 @@ export class BookingService {
     );
   }
 
-  /** A patient cancels one of their own future appointments. */
-  async cancel(patientId: string, appointmentId: string, now = new Date(), actor: Actor = SYSTEM) {
-    return this.loggingRefusals('CANCEL', patientId, actor, now, () => this.cancelChecked(patientId, appointmentId, now, actor));
+  /**
+   * Puts an appointment on a new slot: the row's times (a confirmed visit at a new time
+   * needs confirming again, so back to BOOKED) and its resource holds. Conditional, in
+   * case it was cancelled or checked in meanwhile. Runs inside the caller's transaction.
+   */
+  private async moveInTx(tx: Prisma.TransactionClient, appointmentId: string, patientId: string, slot: Slot, now: Date) {
+    const { count } = await tx.appointment.updateMany({
+      where: { id: appointmentId, patientId, status: { in: statusesFor('RESCHEDULE') }, startsAt: { gt: now } },
+      data: { startsAt: slot.start, endsAt: slot.end, status: nextStatus('CONFIRMED', 'RESCHEDULE')! },
+    });
+    if (count === 0) throw notChangeable();
+
+    // Release the old holds first, so the new ones can overlap them (10:00 → 10:15).
+    await tx.resourceAllocation.updateMany({ where: { appointmentId, active: true }, data: { active: false } });
+    await tx.resourceAllocation.createMany({
+      data: slot.assignments.map((a) => ({ appointmentId, resourceId: a.resourceId, startsAt: a.start, endsAt: a.end })),
+    });
   }
 
-  private async cancelChecked(patientId: string, appointmentId: string, now: Date, actor: Actor) {
+  /**
+   * Staff give an appointment another doctor at the same time. The new doctor must be
+   * free then (and the rest of the visit is re-planned around them), as for any booking.
+   */
+  async changeDoctor(appointmentId: string, doctorId: string, reason: string, now: Date, actor: Actor) {
+    if (!UUID.test(appointmentId)) throw notFound();
+    const appointment = await this.prisma.appointment.findUnique({
+      where: { id: appointmentId },
+      include: { allocations: { where: { active: true }, include: { resource: true } } },
+    });
+    if (!appointment) throw notFound();
+    const current = appointment.allocations.find((a) => a.resource.kind === 'OPTOMETRIST')?.resourceId;
+    if (!current) throw httpError(HttpStatus.CONFLICT, 'NO_EXAM', 'This visit has no exam, so it has no doctor.');
+    if (current === doctorId) throw httpError(HttpStatus.CONFLICT, 'SAME_DOCTOR', 'That doctor is already assigned.');
+    return this.reschedule(
+      appointment.patientId,
+      appointmentId,
+      { start: appointment.startsAt, doctorId, reason, action: 'DOCTOR_CHANGED' },
+      now,
+      actor,
+    );
+  }
+
+  /**
+   * Staff merge two visits of one patient into one: same type, same clinic day, both
+   * still to come and changeable. The other is cancelled and points at the one kept;
+   * the kept one moves to the chosen time and doctor, if any (the other's freed time
+   * may be used). One transaction: if any part fails, nothing changes. Never longer
+   * than one visit of that type, and never a new appointment.
+   */
+  async merge(request: MergeRequest, now: Date, actor: Actor) {
+    const { keepId, otherId } = request;
+    if (!UUID.test(keepId) || !UUID.test(otherId)) throw notFound();
+    if (keepId === otherId) throw cannotMerge('SAME_APPOINTMENT', 'Choose two different appointments.');
+
+    const load = (id: string) =>
+      this.prisma.appointment.findUnique({
+        where: { id },
+        include: { appointmentType: true, allocations: { where: { active: true }, include: { resource: true } } },
+      });
+    const [keep, other] = await Promise.all([load(keepId), load(otherId)]);
+    if (!keep || !other) throw notFound();
+    if (keep.patientId !== other.patientId) throw cannotMerge('DIFFERENT_PATIENTS', 'Both visits must be for the same patient.');
+    if (keep.appointmentTypeId !== other.appointmentTypeId) {
+      throw cannotMerge('DIFFERENT_TYPES', 'Only two visits of the same type can be merged.');
+    }
+    const day = await this.clinicDay(keep.startsAt);
+    if ((await this.clinicDay(other.startsAt)) !== day) throw cannotMerge('DIFFERENT_DAYS', 'Only two visits on the same day can be merged.');
+    for (const a of [keep, other]) {
+      if (!nextStatus(a.status, 'CANCEL') || a.startsAt <= now) {
+        throw cannotMerge('NOT_MERGEABLE', 'Both visits must still be to come, and not checked in.');
+      }
+    }
+
+    const start = request.start ?? keep.startsAt;
+    if ((await this.clinicDay(start)) !== day) throw cannotMerge('DIFFERENT_DAYS', 'The merged visit stays on the same day.');
+    const currentDoctor = keep.allocations.find((a) => a.resource.kind === 'OPTOMETRIST')?.resourceId;
+    const doctorId = request.doctorId ?? currentDoctor;
+    const moves = start.getTime() !== keep.startsAt.getTime() || doctorId !== currentDoctor;
+
+    const save = (slot: Slot | null) =>
+      this.prisma.$transaction(async (tx) => {
+        const keepBefore = await appointmentState(tx, keepId);
+        const otherBefore = await appointmentState(tx, otherId);
+
+        // Conditional, like any cancel: it may have changed since it was read.
+        const { count } = await tx.appointment.updateMany({
+          where: { id: otherId, status: { in: statusesFor('CANCEL') }, startsAt: { gt: now } },
+          data: { status: nextStatus('BOOKED', 'CANCEL')!, cancelledAt: now, mergedIntoId: keepId },
+        });
+        if (count === 0) throw cannotMerge('NOT_MERGEABLE', 'The other visit changed meanwhile. Reload and try again.');
+        await tx.resourceAllocation.updateMany({ where: { appointmentId: otherId }, data: { active: false } });
+
+        if (slot) await this.moveInTx(tx, keepId, keep.patientId, slot, now);
+
+        await this.audit.record(
+          {
+            actor,
+            action: 'APPOINTMENT_CANCELLED',
+            entityType: 'Appointment',
+            entityId: otherId,
+            details: { mergedInto: keepId },
+            reason: request.reason,
+            before: otherBefore,
+            after: await appointmentState(tx, otherId),
+          },
+          tx,
+        );
+        await this.audit.record(
+          {
+            actor,
+            action: 'APPOINTMENT_MERGED',
+            entityType: 'Appointment',
+            entityId: keepId,
+            details: { merged: otherId },
+            reason: request.reason,
+            before: keepBefore,
+            after: await appointmentState(tx, keepId),
+          },
+          tx,
+        );
+        return tx.appointment.findUniqueOrThrow({ where: { id: keepId } });
+      });
+
+    if (!moves) return save(null);
+    const query: SlotQuery = { typeCode: keep.appointmentType.code, day, doctorId, now, ignoreAppointmentId: [keepId, otherId] };
+    return this.placeOnSlot(query, start, now, (slot) => save(slot));
+  }
+
+  /** A patient cancels one of their own future appointments (or staff, for them, with a reason). */
+  async cancel(patientId: string, appointmentId: string, now = new Date(), actor: Actor = SYSTEM, reason?: string) {
+    return this.loggingRefusals('CANCEL', patientId, actor, now, () => this.cancelChecked(patientId, appointmentId, now, actor, reason));
+  }
+
+  private async cancelChecked(patientId: string, appointmentId: string, now: Date, actor: Actor, reason?: string) {
     if (!UUID.test(appointmentId)) throw notFound();
     await this.refuseTooManyChanges(patientId, now, actor);
 
     return this.prisma.$transaction(async (tx) => {
       const appointment = await tx.appointment.findFirst({ where: { id: appointmentId, patientId } });
       if (!appointment) throw notFound();
+      const before = await appointmentState(tx, appointmentId);
 
       // Conditional update: if two cancels race, only one changes the row.
       const { count } = await tx.appointment.updateMany({
-        where: { id: appointmentId, patientId, status: 'BOOKED', startsAt: { gt: now } },
-        data: { status: 'CANCELLED', cancelledAt: now },
+        where: { id: appointmentId, patientId, status: { in: statusesFor('CANCEL') }, startsAt: { gt: now } },
+        data: { status: nextStatus('BOOKED', 'CANCEL')!, cancelledAt: now },
       });
       if (count === 0) {
         throw new SchedulingError('NOT_CANCELLABLE', [
-          { code: 'NOT_CANCELLABLE', message: 'Only upcoming, booked appointments can be cancelled.' },
+          { code: 'NOT_CANCELLABLE', message: 'Only upcoming appointments that have not been checked in can be cancelled.' },
         ]);
       }
 
       // Kept for history, but no longer blocks anyone's calendar.
       await tx.resourceAllocation.updateMany({ where: { appointmentId }, data: { active: false } });
       await this.audit.record(
-        { actor, action: 'APPOINTMENT_CANCELLED', entityType: 'Appointment', entityId: appointmentId },
+        {
+          actor,
+          action: 'APPOINTMENT_CANCELLED',
+          entityType: 'Appointment',
+          entityId: appointmentId,
+          reason,
+          before,
+          after: await appointmentState(tx, appointmentId),
+        },
         tx,
       );
       return tx.appointment.findUniqueOrThrow({ where: { id: appointmentId } });
@@ -303,7 +455,7 @@ export class BookingService {
     const sameDay = await this.prisma.appointment.findMany({
       where: {
         patientId,
-        status: 'BOOKED',
+        status: { in: ACTIVE },
         startsAt: { gt: now, gte: day.toJSDate(), lt: day.plus({ days: 1 }).toJSDate() },
         ...(ignoreId ? { id: { not: ignoreId } } : {}),
       },
@@ -384,6 +536,7 @@ export class BookingService {
     slot: Slot,
     actor: Actor,
     details?: Prisma.InputJsonObject,
+    reason?: string,
   ) {
     for (let tries = 0; ; tries++) {
       try {
@@ -402,7 +555,15 @@ export class BookingService {
             include: { allocations: true },
           });
           await this.audit.record(
-            { actor, action: 'APPOINTMENT_BOOKED', entityType: 'Appointment', entityId: appointment.id, details },
+            {
+              actor,
+              action: 'APPOINTMENT_BOOKED',
+              entityType: 'Appointment',
+              entityId: appointment.id,
+              details,
+              reason,
+              after: await appointmentState(tx, appointment.id),
+            },
             tx,
           );
           return appointment;
@@ -452,6 +613,10 @@ export class BookingService {
 /** Someone else's appointment looks exactly like a missing one, so ids can't be probed. */
 function notFound() {
   return new SchedulingError('NOT_FOUND', [{ code: 'NOT_FOUND', message: 'Appointment not found.' }]);
+}
+
+function cannotMerge(code: string, message: string) {
+  return httpError(HttpStatus.CONFLICT, code, message);
 }
 
 function notChangeable() {

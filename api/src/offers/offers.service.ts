@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { AuditService, type Actor } from '../audit/audit.service.js';
 import { Clock } from '../clock.js';
 import { PrismaClient } from '../generated/prisma/client.js';
 import { OutcomesService } from '../outcomes/outcomes.service.js';
@@ -13,9 +14,11 @@ export class OffersService {
     private readonly prisma: PrismaClient,
     private readonly outcomes: OutcomesService,
     private readonly clock: Clock,
+    private readonly audit: AuditService,
   ) {}
 
-  async takeUnshown(patientId: string) {
+  /** actor: the patient (identity from the agent token), for the audit entry. */
+  async takeUnshown(patientId: string, actor: Actor) {
     const outcome = await this.outcomes.latestFor(patientId);
     if (!outcome) return [];
 
@@ -26,10 +29,17 @@ export class OffersService {
     if (offers.length === 0) return [];
 
     // The unique (offer, outcome) pair means two parallel calls can't both show the same offer.
-    const { count } = await this.prisma.offerShown.createMany({
-      data: offers.map((o) => ({ offerId: o.id, outcomeId: outcome.id, shownAt: this.clock.now() })),
-      skipDuplicates: true,
+    return this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.offerShown.createMany({
+        data: offers.map((o) => ({ offerId: o.id, outcomeId: outcome.id, shownAt: this.clock.now() })),
+        skipDuplicates: true,
+      });
+      if (count !== offers.length) return [];
+      await this.audit.record(
+        { actor, action: 'OFFERS_SHOWN', entityType: 'Outcome', entityId: outcome.id, after: { offerIds: offers.map((o) => o.id) } },
+        tx,
+      );
+      return offers;
     });
-    return count === offers.length ? offers : [];
   }
 }

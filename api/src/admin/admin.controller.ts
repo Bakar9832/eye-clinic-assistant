@@ -1,14 +1,17 @@
 import { Body, Controller, Get, HttpCode, HttpStatus, Param, Patch, Post, Put, UseGuards } from '@nestjs/common';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
+import { trim } from '../auth/auth.dto.js';
 import {
   ArrayMaxSize,
   IsArray,
   IsBoolean,
+  IsEmail,
   IsIn,
   IsInt,
   IsISO8601,
   IsOptional,
   IsString,
+  IsUUID,
   Length,
   Matches,
   Max,
@@ -18,10 +21,13 @@ import {
 } from 'class-validator';
 import { clinicSettings } from '../clinic-settings.js';
 import { Clock } from '../clock.js';
-import { PrismaClient } from '../generated/prisma/client.js';
+import { PrismaClient, StaffRole } from '../generated/prisma/client.js';
+import { AuditService } from '../audit/audit.service.js';
+import { AuthService, normaliseEmail } from '../auth/auth.service.js';
 import { httpError } from '../http/http-error.js';
 import { IsTimezone } from '../http/is-timezone.js';
-import { CurrentStaff, Roles, StaffGuard, type StaffActor } from '../staff/staff.guard.js';
+import { Requires } from '../auth/permissions.js';
+import { CurrentStaff, StaffGuard, type StaffActor } from '../staff/staff.guard.js';
 import { AdminService } from './admin.service.js';
 
 class SettingsDto {
@@ -84,6 +90,14 @@ class StaffUserDto {
   @IsBoolean() active!: boolean;
 }
 
+class NewStaffUserDto {
+  @Transform(trim) @IsEmail({}, { message: 'email must be an email address' }) email!: string;
+  @IsString() @Length(1, 100) displayName!: string;
+  @IsIn(Object.values(StaffRole)) role!: StaffRole;
+  /** DOCTOR only: an existing doctor resource without an account. Omitted = a new one. */
+  @IsOptional() @IsUUID() resourceId?: string;
+}
+
 const toMinutes = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3));
 
 /** How the clinic runs. Changes are admin-only and audited; reading is open to all staff. */
@@ -94,9 +108,12 @@ export class AdminController {
     private readonly admin: AdminService,
     private readonly prisma: PrismaClient,
     private readonly clock: Clock,
+    private readonly auth: AuthService,
+    private readonly audit: AuditService,
   ) {}
 
   @Get('resources')
+  @Requires('schedule.manage')
   async resources() {
     const resources = await this.prisma.resource.findMany({
       include: { workingHours: { orderBy: [{ weekday: 'asc' }, { startMin: 'asc' }] } },
@@ -114,7 +131,7 @@ export class AdminController {
   }
 
   @Get('settings')
-  @Roles(['ADMIN'])
+  @Requires('settings.manage')
   async settings() {
     const s = await clinicSettings(this.prisma);
     return {
@@ -132,13 +149,13 @@ export class AdminController {
   }
 
   @Patch('settings')
-  @Roles(['ADMIN'])
+  @Requires('settings.manage')
   updateSettings(@CurrentStaff() admin: StaffActor, @Body() body: SettingsDto) {
     return this.admin.updateSettings(admin, body, this.clock.now());
   }
 
   @Patch('appointment-types/:code')
-  @Roles(['ADMIN'])
+  @Requires('settings.manage')
   async updateType(@CurrentStaff() admin: StaffActor, @Param('code') code: string, @Body() body: TypeDto) {
     const type = await this.admin.updateType(admin, code, body);
     return {
@@ -156,7 +173,7 @@ export class AdminController {
   }
 
   @Put('resources/:id/working-hours')
-  @Roles(['ADMIN'])
+  @Requires('schedule.manage')
   async replaceWorkingHours(@CurrentStaff() admin: StaffActor, @Param('id') id: string, @Body() body: WorkingHoursDto) {
     if (!/^[0-9a-f-]{36}$/i.test(id)) throw httpError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Resource not found.');
     const windows = body.windows.map((w) => ({ weekday: w.weekday, startMin: toMinutes(w.start), endMin: toMinutes(w.end) }));
@@ -167,7 +184,7 @@ export class AdminController {
   }
 
   @Post('resources/:id/time-off')
-  @Roles(['ADMIN'])
+  @Requires('schedule.manage')
   @HttpCode(HttpStatus.CREATED)
   async addTimeOff(@CurrentStaff() admin: StaffActor, @Param('id') id: string, @Body() body: TimeOffDto) {
     if (!/^[0-9a-f-]{36}$/i.test(id)) throw httpError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Resource not found.');
@@ -177,14 +194,36 @@ export class AdminController {
 
   /** Staff accounts, for switching them on and off. */
   @Get('users')
-  @Roles(['ADMIN'])
+  @Requires('staff.manage')
   async staffUsers() {
     const users = await this.prisma.staffUser.findMany({ orderBy: [{ role: 'asc' }, { displayName: 'asc' }] });
     return users.map((u) => ({ id: u.id, email: u.email, displayName: u.displayName, role: u.role, active: u.active }));
   }
 
+  /** A new staff account; the person gets an emailed code to choose their own password. */
+  @Post('users')
+  @Requires('staff.manage')
+  @HttpCode(HttpStatus.CREATED)
+  async createStaffUser(@CurrentStaff() admin: StaffActor, @Body() body: NewStaffUserDto) {
+    const user = await this.admin.createStaffUser(admin, { ...body, email: normaliseEmail(body.email), displayName: body.displayName.trim() });
+    await this.auth.sendStaffSetupCode(user.id);
+    return { id: user.id, email: user.email, displayName: user.displayName, role: user.role, resourceId: user.resourceId, active: user.active };
+  }
+
+  /** A new code, for a lost email or a forgotten password: the old password stops working once they choose a new one. */
+  @Post('users/:id/setup-code')
+  @Requires('staff.manage')
+  @HttpCode(HttpStatus.ACCEPTED)
+  async resendSetupCode(@CurrentStaff() admin: StaffActor, @Param('id') id: string) {
+    const user = /^[0-9a-f-]{36}$/i.test(id) ? await this.prisma.staffUser.findUnique({ where: { id } }) : null;
+    if (!user?.active) throw httpError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Active staff member not found.');
+    await this.auth.sendStaffSetupCode(user.id);
+    await this.audit.record({ actor: admin, action: 'STAFF_SETUP_CODE_SENT', entityType: 'StaffUser', entityId: user.id });
+    return { sent: true };
+  }
+
   @Patch('users/:id')
-  @Roles(['ADMIN'])
+  @Requires('staff.manage')
   async updateStaffUser(@CurrentStaff() admin: StaffActor, @Param('id') id: string, @Body() body: StaffUserDto) {
     if (!/^[0-9a-f-]{36}$/i.test(id)) throw httpError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Staff member not found.');
     const user = await this.admin.setStaffActive(admin, id, body.active);

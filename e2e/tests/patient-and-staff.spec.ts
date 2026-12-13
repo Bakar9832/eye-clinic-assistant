@@ -177,3 +177,43 @@ test.describe('the chat (scripted agent, real tools)', () => {
     await expect(page.getByRole('region', { name: 'Booking ticket' })).toContainText(/EC-[A-Z0-9]{6}/);
   });
 });
+
+test.describe("the clinic's day (seeded: today's visits in every status)", () => {
+  test('E17. reception checks a patient in; the doctor records the outcome, which completes the visit', async ({ page, browser }) => {
+    // The doctors work Monday to Friday, so on a weekend the seed has no day to fill.
+    const { timezone } = (await (await page.request.get('/clinic')).json()) as { timezone: string };
+    const weekday = new Intl.DateTimeFormat('en-GB', { timeZone: timezone, weekday: 'short' }).format(new Date());
+    test.skip(weekday === 'Sat' || weekday === 'Sun', 'The clinic is closed today, so there is no seeded day to check in.');
+
+    await staffLogIn(page, 'reception@clinic.example');
+    await expect(page.getByLabel('Day summary')).toBeVisible();
+    // The seed always leaves one of Dr Ayesha's patients still to check in.
+    const visit = page
+      .getByRole('listitem')
+      .filter({ hasText: 'Dr Ayesha' })
+      .filter({ has: page.getByRole('button', { name: 'Check in' }) })
+      .first();
+    const name = (await visit.getByRole('link').first().textContent())!;
+    await visit.getByRole('button', { name: 'Check in' }).click();
+    const row = page.getByRole('listitem').filter({ hasText: name });
+    await expect(row).toContainText('checked in');
+    await expect(row.getByRole('button', { name: 'Check out' })).toHaveCount(0); // an exam is completed by its outcome
+
+    const doctor = await (await browser.newContext()).newPage();
+    await staffLogIn(doctor, 'dr.ayesha@clinic.example');
+    const mine = doctor.getByRole('listitem').filter({ hasText: name });
+    await mine.getByRole('button', { name: 'Record outcome' }).click();
+    await doctor.getByLabel('Outcome', { exact: true }).selectOption('NO_CHANGE');
+    await doctor.getByLabel('Note for the patient').fill('Your eyes are healthy. See you next year.');
+    await doctor.getByRole('button', { name: 'Save outcome' }).click();
+    await expect(mine).toContainText('completed');
+  });
+
+  test('E18. the admin finds the bookings reception made in the audit log', async ({ page }) => {
+    await staffLogIn(page, 'admin@clinic.example');
+    await page.getByRole('link', { name: 'Audit log' }).click();
+    await page.getByLabel('Action', { exact: true }).fill('APPOINTMENT_BOOKED');
+    await page.getByRole('button', { name: 'Apply' }).click();
+    await expect(page.getByRole('row').filter({ hasText: 'Reception · staff' }).first()).toBeVisible();
+  });
+});

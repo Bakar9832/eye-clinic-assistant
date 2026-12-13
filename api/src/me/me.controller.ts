@@ -7,6 +7,8 @@ import { PrismaClient } from '../generated/prisma/client.js';
 import { httpError } from '../http/http-error.js';
 import { IsTimezone } from '../http/is-timezone.js';
 import { parseDateOfBirth } from './date-of-birth.js';
+import { Requires } from '../auth/permissions.js';
+import { profileState } from '../audit/snapshots.js';
 
 class UpdateProfileDto {
   @IsOptional()
@@ -36,11 +38,15 @@ export class MeController {
   ) {}
 
   @Get()
+  @Requires('account.self')
   async profile(@CurrentPatient() me: PatientActor) {
-    return toProfile(await this.prisma.patient.findUniqueOrThrow({ where: { id: me.id } }));
+    const patient = await this.prisma.patient.findUniqueOrThrow({ where: { id: me.id } });
+    await this.audit.record({ actor: me, action: 'PROFILE_VIEWED', entityType: 'Patient', entityId: me.id });
+    return toProfile(patient);
   }
 
   @Patch()
+  @Requires('account.self')
   async update(@CurrentPatient() me: PatientActor, @Body() body: UpdateProfileDto) {
     const patient = await this.prisma.patient.findUniqueOrThrow({ where: { id: me.id } });
 
@@ -55,24 +61,32 @@ export class MeController {
     }
     const dateOfBirth = body.dateOfBirth === undefined ? undefined : parseDateOfBirth(body.dateOfBirth, this.clock.now());
 
-    const updated = await this.prisma.patient.update({
-      where: { id: me.id },
-      data: { fullName: body.fullName?.trim(), dateOfBirth, timezone: body.timezone },
-    });
-    // Which fields changed, never their values.
-    await this.audit.record({
-      actor: me,
-      action: 'PROFILE_UPDATED',
-      entityType: 'Patient',
-      entityId: me.id,
-      details: { fields: changedFields(body) },
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const row = await tx.patient.update({
+        where: { id: me.id },
+        data: { fullName: body.fullName?.trim(), dateOfBirth, timezone: body.timezone },
+      });
+      // Which fields changed, never their values (except the time zone).
+      await this.audit.record(
+        {
+          actor: me,
+          action: 'PROFILE_UPDATED',
+          entityType: 'Patient',
+          entityId: me.id,
+          details: { fields: changedFields(body) },
+          before: profileState(patient),
+          after: profileState(row),
+        },
+        tx,
+      );
+      return row;
     });
     return toProfile(updated);
   }
 }
 
 /** The date of birth is never sent back: it's the second factor for results. */
-function toProfile(p: { email: string; fullName: string | null; dateOfBirth: Date | null; timezone: string | null }) {
+function toProfile(p: { email: string | null; fullName: string | null; dateOfBirth: Date | null; timezone: string | null }) {
   return {
     email: p.email,
     fullName: p.fullName,

@@ -4,35 +4,46 @@ import { api } from '../api/client';
 import { useApp } from '../app-context';
 import { LogoMark } from '../components/LogoMark';
 import { AdminLoginPage } from './AdminLoginPage';
+import { AuditPage } from './AuditPage';
 import { GlassesPage } from './GlassesPage';
 import { GuardrailsPage } from './GuardrailsPage';
 import { HandoffsPage } from './HandoffsPage';
 import { NewBookingPage } from './NewBookingPage';
+import { PatientPage } from './PatientPage';
 import { SchedulePage } from './SchedulePage';
 import { SettingsPage } from './SettingsPage';
-import { useStaffMe, type StaffRole } from './staff-api';
+import { StaffSetupPage } from './StaffSetupPage';
+import { allowed, useStaffMe } from './staff-api';
 
-/** Which sections each role sees. The API enforces the same rules; this just hides what won't work. */
-const SECTIONS: { to: string; label: string; roles: StaffRole[] }[] = [
-  { to: '/admin', label: 'Schedule', roles: ['DOCTOR', 'RECEPTION', 'ADMIN'] },
-  { to: '/admin/handoffs', label: 'Handoffs', roles: ['DOCTOR', 'RECEPTION', 'ADMIN'] },
-  { to: '/admin/guardrails', label: 'Guardrails', roles: ['DOCTOR', 'RECEPTION', 'ADMIN'] },
-  { to: '/admin/glasses', label: 'Glasses', roles: ['DOCTOR', 'RECEPTION', 'ADMIN'] },
-  { to: '/admin/book', label: 'New booking', roles: ['RECEPTION', 'ADMIN'] },
-  { to: '/admin/settings', label: 'Settings', roles: ['ADMIN'] },
+/**
+ * The permission each section needs (any one of them). The list comes from the server's
+ * map via /staff/me, and the API refuses the same things; this only hides what won't work.
+ */
+const SCHEDULE = ['schedule.view_all', 'schedule.view_own'];
+const SECTIONS: { to: string; label: string; needs: string[] }[] = [
+  { to: '/admin', label: 'Schedule', needs: SCHEDULE },
+  { to: '/admin/handoffs', label: 'Handoffs', needs: ['task.manage'] },
+  { to: '/admin/guardrails', label: 'Guardrails', needs: ['guardrails.view'] },
+  { to: '/admin/glasses', label: 'Glasses', needs: ['glasses.manage'] },
+  { to: '/admin/book', label: 'New booking', needs: ['appointment.book_for_patient'] },
+  { to: '/admin/settings', label: 'Settings', needs: ['settings.manage'] },
+  { to: '/admin/audit', label: 'Audit log', needs: ['auditlog.view'] },
 ];
 
 export function AdminApp() {
   return (
     <Routes>
       <Route path="login" element={<AdminLoginPage />} />
+      <Route path="setup" element={<StaffSetupPage />} />
       <Route element={<AdminLayout />}>
-        <Route index element={<SchedulePage />} />
-        <Route path="handoffs" element={<HandoffsPage />} />
-        <Route path="guardrails" element={<GuardrailsPage />} />
-        <Route path="glasses" element={<GlassesPage />} />
-        <Route path="book" element={<RoleOnly roles={['RECEPTION', 'ADMIN']}><NewBookingPage /></RoleOnly>} />
-        <Route path="settings" element={<RoleOnly roles={['ADMIN']}><SettingsPage /></RoleOnly>} />
+        <Route index element={<Only needs={SCHEDULE}><SchedulePage /></Only>} />
+        <Route path="handoffs" element={<Only needs={['task.manage']}><HandoffsPage /></Only>} />
+        <Route path="guardrails" element={<Only needs={['guardrails.view']}><GuardrailsPage /></Only>} />
+        <Route path="glasses" element={<Only needs={['glasses.manage']}><GlassesPage /></Only>} />
+        <Route path="book" element={<Only needs={['appointment.book_for_patient']}><NewBookingPage /></Only>} />
+        <Route path="settings" element={<Only needs={['settings.manage']}><SettingsPage /></Only>} />
+        <Route path="audit" element={<Only needs={['auditlog.view']}><AuditPage /></Only>} />
+        <Route path="patients/:id" element={<Only needs={['patient.view_profile']}><PatientPage /></Only>} />
       </Route>
     </Routes>
   );
@@ -74,7 +85,7 @@ function AdminLayout() {
           </span>
         </div>
         <nav className="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-3 pb-2">
-          {SECTIONS.filter((s) => s.roles.includes(staff.role)).map((s) => (
+          {SECTIONS.filter((s) => allowed(staff, ...s.needs)).map((s) => (
             <NavLink
               key={s.to}
               to={s.to}
@@ -95,8 +106,8 @@ function AdminLayout() {
   );
 }
 
-function RoleOnly({ roles, children }: { roles: StaffRole[]; children: React.ReactNode }) {
+function Only({ needs, children }: { needs: string[]; children: React.ReactNode }) {
   const staff = useStaffMe();
   if (!staff) return null;
-  return roles.includes(staff.role) ? <>{children}</> : <p>This section is not available for your role.</p>;
+  return allowed(staff, ...needs) ? <>{children}</> : <p>This section is not available for your role.</p>;
 }

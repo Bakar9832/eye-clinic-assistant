@@ -4,7 +4,10 @@ import { LoginDto, RequestCodeDto, SetPasswordDto } from './auth.dto.js';
 import { AuthService, type NewSession } from './auth.service.js';
 import { SESSION_COOKIE } from './session.guard.js';
 import { ClientIp } from '../http/client-ip.js';
+import { Public } from './permissions.js';
 
+// Open to anyone: no session, so no permission to check.
+@Public()
 @Controller('auth')
 export class AuthController {
   constructor(private readonly auth: AuthService) {}

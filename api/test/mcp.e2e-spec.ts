@@ -3,7 +3,7 @@
 
 import { DateTime } from 'luxon';
 import { seedClinic } from '../prisma/clinic-data.js';
-import { agentTokenFor, createTestApp, login, mcpClient, staffLogin, toolData, ZONE, type TestApp } from './harness.js';
+import { agentTokenFor, checkIn, createTestApp, login, mcpClient, staffLogin, type TestApp, toolData, ZONE } from './harness.js';
 
 let t: TestApp;
 let clinic: Awaited<ReturnType<typeof seedClinic>>;
@@ -47,6 +47,7 @@ async function recordOutcome(code: string, note = NOTE, email = DEMO) {
     .expect(201);
   t.clock.set(DateTime.fromISO(`${MON}T09:20`, { zone: ZONE }).toJSDate());
   const ayesha = await staffLogin(t, 'dr.ayesha@clinic.example');
+  await checkIn(t, booked.body.id);
   await ayesha.post(`/staff/appointments/${booked.body.id}/outcome`).send({ code, patientNote: note }).expect(201);
   return booked.body.id as string;
 }
@@ -454,9 +455,9 @@ describe('T9. handoff to staff', () => {
     const reception = await staffLogin(t, 'reception@clinic.example');
     const inbox = await reception.get('/staff/handoffs').expect(200);
     expect(inbox.body).toEqual([
-      expect.objectContaining({ reason, status: 'OPEN', patient: { fullName: 'Demo Patient', email: DEMO } }),
+      expect.objectContaining({ reason, status: 'OPEN', patient: { fullName: 'Demo Patient', email: DEMO, phone: null } }),
     ]);
-    expect(JSON.stringify(await t.prisma.auditEvent.findMany())).not.toContain('eye drops');
+    expect(JSON.stringify(await t.prisma.auditEvent.findMany({ omit: { seq: true } }))).not.toContain('eye drops');
 
     await reception.post(`/staff/handoffs/${inbox.body[0].id}/close`).send({}).expect(200);
     expect((await reception.get('/staff/handoffs').expect(200)).body).toEqual([]);

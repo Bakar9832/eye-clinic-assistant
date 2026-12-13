@@ -4,12 +4,13 @@ import { useState, type FormEvent } from 'react';
 import { api, ApiError, errorText, type Reason } from '../api/client';
 import { useApp } from '../app-context';
 import type { AppointmentTypeWithSteps } from '../pages/CalendarPage';
-import { clinicTime } from './staff-api';
+import { allowed, clinicTime, useStaffMe } from './staff-api';
 
 interface PatientHit {
   id: string;
   fullName: string | null;
-  email: string;
+  email: string | null;
+  phone?: string | null;
 }
 
 interface Booked {
@@ -26,6 +27,7 @@ const MIN_REASON = 10;
  */
 export function NewBookingPage() {
   const { clinic } = useApp();
+  const staff = useStaffMe();
   const [query, setQuery] = useState('');
   const [patient, setPatient] = useState<PatientHit | null>(null);
   const [typeCode, setTypeCode] = useState('ROUTINE_EYE_TEST');
@@ -94,7 +96,7 @@ export function NewBookingPage() {
           Patient
           {patient ? (
             <span className="ml-2">
-              <strong>{patient.fullName ?? '(no name)'}</strong> · {patient.email}{' '}
+              <strong>{patient.fullName ?? '(no name)'}</strong> · {patient.email ?? patient.phone}{' '}
               <button type="button" onClick={() => setPatient(null)} className="text-slate-500 underline">
                 change
               </button>
@@ -102,7 +104,7 @@ export function NewBookingPage() {
           ) : (
             <input
               aria-label="Find patient"
-              placeholder="Name or email, at least 2 letters"
+              placeholder="Name, email or phone, at least 2 characters"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               className="mt-1 block w-full rounded-lg border border-line px-3 py-1.5 bg-white"
@@ -115,12 +117,13 @@ export function NewBookingPage() {
             {patients.data.map((p) => (
               <li key={p.id}>
                 <button type="button" onClick={() => setPatient(p)} className="w-full p-2 text-left text-sm hover:bg-slate-50">
-                  {p.fullName ?? '(no name)'} · {p.email}
+                  {p.fullName ?? '(no name)'} · {p.email ?? p.phone}
                 </button>
               </li>
             ))}
           </ul>
         )}
+        {!patient && allowed(staff, 'patient.create') && <NewPatientForm onCreated={setPatient} onExists={(contact) => setQuery(contact)} />}
       </section>
 
       <form onSubmit={submit} aria-label="Booking details" className="card space-y-3 p-5">
@@ -185,5 +188,84 @@ export function NewBookingPage() {
         </p>
       )}
     </div>
+  );
+}
+
+/**
+ * A minimal record for someone booking by phone or at the desk: name, date of birth and
+ * an email or a phone. If the email or phone is already on file, it's the same person: the
+ * search is filled in so staff pick the existing record instead.
+ */
+function NewPatientForm({ onCreated, onExists }: { onCreated: (p: PatientHit) => void; onExists: (contact: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [fullName, setFullName] = useState('');
+  const [dateOfBirth, setDateOfBirth] = useState('');
+  const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  if (!open) {
+    return (
+      <button type="button" onClick={() => setOpen(true)} className="text-sm text-accent underline">
+        Register a new patient
+      </button>
+    );
+  }
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setBusy(true);
+    try {
+      const created = await api<PatientHit>('/staff/patients', {
+        method: 'POST',
+        body: { fullName, dateOfBirth, ...(email.trim() ? { email } : {}), ...(phone.trim() ? { phone } : {}) },
+      });
+      setOpen(false);
+      onCreated(created);
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'PATIENT_EXISTS') {
+        setError('This patient is already registered: pick them from the search results above.');
+        onExists(email.trim() || phone.trim());
+      } else setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const field = 'mt-1 block w-full rounded-lg border border-line bg-white px-3 py-1.5';
+  return (
+    <form onSubmit={submit} aria-label="New patient" className="card space-y-2 p-4 text-sm">
+      <h2 className="font-semibold">New patient</h2>
+      <label className="block">
+        Full name
+        <input required maxLength={100} value={fullName} onChange={(e) => setFullName(e.target.value)} className={field} />
+      </label>
+      <label className="block">
+        Date of birth
+        <input type="date" required value={dateOfBirth} onChange={(e) => setDateOfBirth(e.target.value)} className={field} />
+      </label>
+      <div className="grid gap-2 sm:grid-cols-2">
+        <label className="block">
+          Email
+          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} className={field} />
+        </label>
+        <label className="block">
+          Phone
+          <input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+92 300 1234567" className={field} />
+        </label>
+      </div>
+      <p className="text-xs text-ink-muted">An email or a phone number, or both. Without an email the patient can't log in online or get email reminders.</p>
+      <div className="flex gap-2">
+        <button disabled={busy || (!email.trim() && !phone.trim())} className="btn-primary px-3 py-1">
+          Register
+        </button>
+        <button type="button" onClick={() => setOpen(false)} className="text-slate-500">
+          Close
+        </button>
+      </div>
+      {error && <p role="alert" className="text-red-700">{error}</p>}
+    </form>
   );
 }

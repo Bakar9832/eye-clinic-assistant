@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { api, errorText } from '../api/client';
 import { LogoMark } from '../components/LogoMark';
 
@@ -51,6 +51,9 @@ export function AdminLoginPage() {
         <button className="w-full py-2 rounded-lg bg-accent font-medium text-white hover:bg-accent-hover disabled:bg-slate-200 disabled:text-slate-400">Log in</button>
       </form>
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+      <Link to="/admin/setup" className="block text-sm text-accent underline">
+        Got a set-up code? Set your password
+      </Link>
     </div>
     </div>
   );

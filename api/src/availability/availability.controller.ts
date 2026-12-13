@@ -1,10 +1,13 @@
 import { BadRequestException, Controller, Get, Query } from '@nestjs/common';
 import { AvailabilityService } from './availability.service.js';
+import { Public } from '../auth/permissions.js';
 
 /**
  * Public: free slots only. No login, so nothing about patients or existing bookings
  * leaves this endpoint, and which technician or machine is used stays internal.
  */
+// Open to anyone: no session, so no permission to check.
+@Public()
 @Controller('availability')
 export class AvailabilityController {
   constructor(private readonly availability: AvailabilityService) {}

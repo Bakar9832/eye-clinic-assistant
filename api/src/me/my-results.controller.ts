@@ -7,6 +7,7 @@ import { Clock } from '../clock.js';
 import { PrismaClient } from '../generated/prisma/client.js';
 import { httpError } from '../http/http-error.js';
 import { DOB_UNLOCK_MINUTES, ResultsService } from '../results/results.service.js';
+import { Requires } from '../auth/permissions.js';
 
 /** Wrong dates of birth before the session is ended. */
 const MAX_DOB_ATTEMPTS = 5;
@@ -34,6 +35,7 @@ export class MyResultsController {
   ) {}
 
   @Post('verify-dob')
+  @Requires('results.view_own')
   @HttpCode(HttpStatus.OK)
   async verifyDob(@CurrentPatient() me: PatientActor, @Body() body: VerifyDobDto) {
     const patient = await this.prisma.patient.findUniqueOrThrow({ where: { id: me.id } });
@@ -66,6 +68,7 @@ export class MyResultsController {
 
   /** The latest result: the outcome code and the doctor's note, word for word. Nothing else. */
   @Get('outcome')
+  @Requires('results.view_own')
   async latestOutcome(@CurrentPatient() me: PatientActor) {
     // Even "no results yet" needs the check, so nothing at all leaks without it.
     if (!(await this.results.isUnlocked(me.sessionId))) {

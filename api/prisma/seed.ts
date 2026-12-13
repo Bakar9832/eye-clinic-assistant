@@ -15,6 +15,7 @@ import { generateReference } from '../src/booking/reference.js';
 import { SystemClock } from '../src/clock.js';
 import { createPrismaClient } from '../src/prisma/create-client.js';
 import { BILAL_DAYS, hours, MON_FRI, seedClinic } from './clinic-data.js';
+import { seedToday } from './seed-today.js';
 
 config({ path: path.resolve(import.meta.dirname, '..', '..', '.env') });
 
@@ -140,14 +141,30 @@ async function main() {
 
   const booked = await seedBusierCalendar();
 
-  // Each account hashed separately, so each gets its own salt.
-  for (const { id } of await prisma.patient.findMany({ select: { id: true } })) {
+  // Today, at the desk: visits in every status, through the real services.
+  const account = (email: string) => prisma.staffUser.findUniqueOrThrow({ where: { email }, select: { id: true, role: true, resourceId: true } });
+  const day = await seedToday(prisma, clinicTimezone, {
+    reception: await account('reception@clinic.example'),
+    drAyesha: await account('dr.ayesha@clinic.example'),
+    drHamza: await account('dr.hamza@clinic.example'),
+  });
+
+  // Each account hashed separately, so each gets its own salt. A patient with only a
+  // phone has no way to log in, so gets no password.
+  for (const { id } of await prisma.patient.findMany({ where: { email: { not: null } }, select: { id: true } })) {
     await prisma.patient.update({ where: { id }, data: { passwordHash: await hashPassword(patientPassword) } });
   }
   for (const { id } of await prisma.staffUser.findMany({ select: { id: true } })) {
     await prisma.staffUser.update({ where: { id }, data: { passwordHash: await hashPassword(staffPassword) } });
   }
   console.log(`Seeded clinic (timezone ${clinicTimezone}), plus a third doctor and ${booked} bookings for other patients.`);
+  console.log(
+    day.open
+      ? `Today: ${day.visits} visits; ${day.waiting} is checked in for Dr Ayesha, ${day.toCheckIn} still to check in.`
+      : 'Today: the clinic is closed (weekend), so no visits today. Seed again on a weekday for a full day.',
+  );
+  if (day.mergePair) console.log(`Saad Qureshi is booked twice on ${day.mergePair}, ready to merge.`);
+  console.log('Accounts (one per role): demo.patient@example.com, reception@clinic.example, dr.ayesha@clinic.example, admin@clinic.example.');
 }
 
 /**

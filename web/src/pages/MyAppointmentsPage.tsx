@@ -3,6 +3,7 @@ import { DateTime } from 'luxon';
 import { useState } from 'react';
 import { api, errorText } from '../api/client';
 import type { Availability, Ticket } from '../api/types';
+import { isChangeable } from '../api/types';
 import { useApp } from '../app-context';
 import { LoginNeeded } from '../components/Layout';
 import { Skeleton } from '../components/Skeleton';
@@ -29,7 +30,7 @@ export function MyAppointmentsPage() {
   }
 
   const now = Date.now();
-  const upcoming = appointments.data.filter((a) => a.status === 'BOOKED' && Date.parse(a.start) > now);
+  const upcoming = appointments.data.filter((a) => isChangeable(a.status) && Date.parse(a.start) > now);
   const past = appointments.data.filter((a) => !upcoming.includes(a));
 
   return (
@@ -64,7 +65,7 @@ export function MyAppointmentsPage() {
                 <span className="text-ink-muted">
                   <TimeText iso={a.start} />
                 </span>
-                <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs text-ink-muted">{a.status.toLowerCase()}</span>
+                <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs text-ink-muted">{a.status.toLowerCase().replace('_', ' ')}</span>
                 <span className="ml-auto font-mono text-xs text-ink-muted">{a.reference}</span>
               </li>
             ))}

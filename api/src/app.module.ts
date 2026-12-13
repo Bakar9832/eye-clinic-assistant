@@ -14,6 +14,9 @@ import { ResultsService } from './results/results.service.js';
 import { AdminService } from './admin/admin.service.js';
 import { AppointmentTypesController } from './appointment-types/appointment-types.controller.js';
 import { ClinicController } from './appointment-types/clinic.controller.js';
+import { AppointmentStatusService } from './appointments/appointment-status.service.js';
+import { StaffAppointmentsController } from './appointments/staff-appointments.controller.js';
+import { AuditLogController } from './audit/audit-log.controller.js';
 import { AuditService } from './audit/audit.service.js';
 import { AuthController } from './auth/auth.controller.js';
 import { AuthService } from './auth/auth.service.js';
@@ -68,6 +71,8 @@ import { PatientThrottlerGuard, VOICE_LIMIT, VoiceController } from './voice/voi
     ChatController,
     HealthController,
     VoiceController,
+    AuditLogController,
+    StaffAppointmentsController,
   ],
   providers: [
     AvailabilityService,
@@ -79,6 +84,7 @@ import { PatientThrottlerGuard, VOICE_LIMIT, VoiceController } from './voice/voi
     OffersService,
     ClinicToolsService,
     AuditService,
+    AppointmentStatusService,
     AuthService,
     SessionGuard,
     StaffGuard,

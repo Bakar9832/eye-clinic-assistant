@@ -2,9 +2,12 @@ import { HttpStatus, Injectable } from '@nestjs/common';
 import { DateTime } from 'luxon';
 import { AuditService, changedFields } from '../audit/audit.service.js';
 import { clinicSettings } from '../clinic-settings.js';
-import { PrismaClient } from '../generated/prisma/client.js';
+import { PrismaClient, type StaffRole } from '../generated/prisma/client.js';
 import { httpError } from '../http/http-error.js';
 import type { StaffActor } from '../staff/staff.guard.js';
+import { appointmentTypeState, pick, staffUserState, workingHoursState } from '../audit/snapshots.js';
+import { ACTIVE } from '../appointments/status.js';
+import { isUniqueViolation } from '../prisma/db-errors.js';
 
 export interface SettingsChange {
   name?: string;
@@ -56,9 +59,18 @@ export class AdminService {
 
   async updateSettings(admin: StaffActor, change: SettingsChange, now: Date) {
     const settings = await this.prisma.$transaction(async (tx) => {
+      const fields = changedFields(change);
+      const previous = await tx.clinicSetting.findUniqueOrThrow({ where: { id: 1 } });
       const updated = await tx.clinicSetting.update({ where: { id: 1 }, data: change });
       await this.audit.record(
-        { actor: admin, action: 'SETTINGS_UPDATED', entityType: 'ClinicSetting', details: { fields: changedFields(change) } },
+        {
+          actor: admin,
+          action: 'SETTINGS_UPDATED',
+          entityType: 'ClinicSetting',
+          details: { fields },
+          before: pick(previous, fields),
+          after: pick(updated, fields),
+        },
         tx,
       );
       return updated;
@@ -107,6 +119,8 @@ export class AdminService {
           entityType: 'AppointmentType',
           entityId: type.id,
           details: { fields: changedFields(change) },
+          before: appointmentTypeState(type),
+          after: appointmentTypeState(updated),
         },
         tx,
       );
@@ -124,6 +138,7 @@ export class AdminService {
     }
 
     const workingHours = await this.prisma.$transaction(async (tx) => {
+      const before = workingHoursState(await tx.workingHours.findMany({ where: { resourceId } }));
       await tx.workingHours.deleteMany({ where: { resourceId } });
       await tx.workingHours.createMany({ data: windows.map((w) => ({ resourceId, ...w })) });
       await this.audit.record(
@@ -133,6 +148,8 @@ export class AdminService {
           entityType: 'Resource',
           entityId: resourceId,
           details: { windows: windows.length },
+          before,
+          after: workingHoursState(windows),
         },
         tx,
       );
@@ -160,7 +177,8 @@ export class AdminService {
     return this.prisma.$transaction(async (tx) => {
       const timeOff = await tx.timeOff.create({ data: { resourceId, startsAt, endsAt, reason } });
       await this.audit.record(
-        { actor: admin, action: 'TIME_OFF_ADDED', entityType: 'Resource', entityId: resourceId },
+        // The leave's reason is the staff member's own business: not logged.
+        { actor: admin, action: 'TIME_OFF_ADDED', entityType: 'Resource', entityId: resourceId, after: { startsAt: startsAt.toISOString(), endsAt: endsAt.toISOString() } },
         tx,
       );
       return timeOff;
@@ -182,7 +200,9 @@ export class AdminService {
           action: 'STAFF_USER_UPDATED',
           entityType: 'StaffUser',
           entityId: staffUserId,
-          details: { fields: ['active'], active },
+          details: { fields: ['active'] },
+          before: staffUserState(user),
+          after: staffUserState(updated),
         },
         tx,
       );
@@ -190,11 +210,55 @@ export class AdminService {
     });
   }
 
+  /**
+   * A new staff account: one person, one login (no shared accounts). A doctor is also a
+   * bookable resource: an existing doctor resource without an account, or a new one
+   * (with no working hours yet, so nothing can be booked with them until the admin sets
+   * some). The person sets their own password with an emailed code (AuthService).
+   */
+  async createStaffUser(admin: StaffActor, input: { email: string; displayName: string; role: StaffRole; resourceId?: string }) {
+    if (input.role !== 'DOCTOR' && input.resourceId) {
+      throw httpError(HttpStatus.BAD_REQUEST, 'INVALID_INPUT', 'Only a doctor is linked to a bookable resource.');
+    }
+    if (input.resourceId) {
+      const resource = await this.prisma.resource.findUnique({ where: { id: input.resourceId }, include: { staffUser: true } });
+      if (!resource || resource.kind !== 'OPTOMETRIST') throw httpError(HttpStatus.BAD_REQUEST, 'INVALID_INPUT', 'That is not a doctor resource.');
+      if (resource.staffUser) throw httpError(HttpStatus.CONFLICT, 'RESOURCE_TAKEN', 'That doctor already has an account.');
+    }
+
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const resourceId =
+          input.role !== 'DOCTOR'
+            ? null
+            : (input.resourceId ?? (await tx.resource.create({ data: { kind: 'OPTOMETRIST', displayName: input.displayName } })).id);
+        const user = await tx.staffUser.create({
+          data: { email: input.email, displayName: input.displayName, role: input.role, resourceId },
+        });
+        await this.audit.record(
+          {
+            actor: admin,
+            action: 'STAFF_USER_CREATED',
+            entityType: 'StaffUser',
+            entityId: user.id,
+            details: { newResource: input.role === 'DOCTOR' && !input.resourceId },
+            after: staffUserState(user),
+          },
+          tx,
+        );
+        return user;
+      });
+    } catch (error) {
+      if (isUniqueViolation(error)) throw httpError(HttpStatus.CONFLICT, 'STAFF_EXISTS', 'A staff account with this email already exists.');
+      throw error;
+    }
+  }
+
   /** Every future booking with a step outside its resource's working hours, in clinic time. */
   async bookingsOutsideHours(now: Date): Promise<AffectedBooking[]> {
     const { timezone } = await clinicSettings(this.prisma);
     const allocations = await this.prisma.resourceAllocation.findMany({
-      where: { active: true, startsAt: { gt: now }, appointment: { status: 'BOOKED' } },
+      where: { active: true, startsAt: { gt: now }, appointment: { status: { in: ACTIVE } } },
       include: {
         resource: { include: { workingHours: true } },
         appointment: { include: { patient: { select: { fullName: true } } } },

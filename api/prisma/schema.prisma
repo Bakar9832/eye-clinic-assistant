@@ -30,10 +30,14 @@ enum Skill {
   PAEDIATRIC
 }
 
+/// Allowed moves between these: src/appointments/status.ts.
 enum AppointmentStatus {
   BOOKED
+  CONFIRMED
+  CHECKED_IN
   CANCELLED
   COMPLETED
+  NO_SHOW
 }
 
 /// Single row (id = 1). Admin-editable later.
@@ -92,7 +96,7 @@ model Resource {
 
 enum StaffRole {
   DOCTOR
-  RECEPTION
+  STAFF
   ADMIN
 }
 
@@ -188,7 +192,10 @@ model Patient {
   id           String        @id @default(uuid()) @db.Uuid
   fullName     String?       @map("full_name")
   /// Always trimmed and lower-case (CHECK constraint), so one person = one account.
-  email        String        @unique
+  /// Optional for a walk-in created by staff: email or phone, at least one (CHECK).
+  email        String?       @unique
+  /// Digits with an optional leading + (CHECK). For patients without email, mainly.
+  phone        String?       @unique
   /// Second check before results are shown, so it is never sent back to the client.
   dateOfBirth  DateTime?     @map("date_of_birth") @db.Date
   /// The seeded patient behind the "Try as demo patient" button.
@@ -261,6 +268,15 @@ model Session {
   @@map("sessions")
 }
 
+/// Where an audited action came from: the patient's own pages, the chat agent's tools,
+/// the staff app, or the clinic's own jobs.
+enum AuditSource {
+  WEB
+  AGENT
+  STAFF
+  SYSTEM
+}
+
 enum AuditActorType {
   PATIENT
   STAFF
@@ -272,6 +288,8 @@ enum AuditActorType {
 /// Never holds login codes, session tokens, dates of birth or doctors' notes.
 model AuditEvent {
   id         String         @id @default(uuid()) @db.Uuid
+  /// Only goes up: the log's order, even within one millisecond.
+  seq        BigInt         @unique @default(autoincrement())
   at         DateTime       @db.Timestamptz(3)
   actorType  AuditActorType @map("actor_type")
   actorId    String?        @map("actor_id") @db.Uuid
@@ -280,9 +298,20 @@ model AuditEvent {
   entityId   String?        @map("entity_id") @db.Uuid
   ip         String?
   details    Json?
+  /// PATIENT, STAFF, DOCTOR or ADMIN (CHECK). Null for SYSTEM and for rows from before 2026-12-13.
+  actorRole  String?        @map("actor_role")
+  /// Where it came from. Null only for rows from before 2026-12-13.
+  source     AuditSource?
+  /// Why: required for a staff cancel, move, doctor change or merge.
+  reason     String?
+  /// The entity's safe state before and after (see audit/snapshots.ts). Never notes or other free text.
+  before     Json?
+  after      Json?
 
   @@index([actorType, actorId, at])
   @@index([entityType, entityId])
+  @@index([at])
+  @@index([action, at])
   @@map("audit_events")
 }
 
@@ -299,6 +328,12 @@ model Appointment {
   status            AppointmentStatus    @default(BOOKED)
   createdAt         DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
   cancelledAt       DateTime?            @map("cancelled_at") @db.Timestamptz(3)
+  /// When the patient arrived (CHECKED_IN).
+  checkedInAt       DateTime?            @map("checked_in_at") @db.Timestamptz(3)
+  /// Merged into another visit by staff: this one is CANCELLED and points at the one kept (CHECK).
+  mergedIntoId      String?              @map("merged_into_id") @db.Uuid
+  mergedInto        Appointment?         @relation("MergedInto", fields: [mergedIntoId], references: [id])
+  mergedFrom        Appointment[]        @relation("MergedInto")
   /// Set when it was booked in a chat where urgent symptoms were mentioned: staff should
   /// look at it ("Attention needed"). Urgency never changes the slot or the queue.
   attentionReason   String?              @map("attention_reason")
@@ -403,6 +438,8 @@ enum HandoffStatus {
 
 /// Why a person is needed. URGENT ones are listed first for staff.
 enum HandoffKind {
+  /// The patient missed their appointment: contact them to rebook. (First, so it sorts last.)
+  NO_SHOW
   /// The agent passed on a question it may not answer (medical advice, complaints, ...).
   HANDOFF
   /// The patient asked for a call back (request_callback). Staff use the account email.

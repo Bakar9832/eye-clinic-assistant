@@ -197,13 +197,19 @@ describe('audit log', () => {
   });
 
   it('D2. the audit log never contains codes, passwords, session tokens or dates of birth', async () => {
+    // Only this test's entries: the log is never wiped, and among thousands of old rows a
+    // random 6-digit code turns up by chance (inside a UUID or a timestamp).
+    const { _max } = await t.prisma.auditEvent.aggregate({ _max: { seq: true } });
+    const since = { seq: { gt: _max.seq ?? 0n } };
     const browser = t.browser();
     const res = await signUp(t, browser, DEMO);
     const code = t.inbox.lastCode(DEMO);
     const token = decodeURIComponent(([] as string[]).concat(res.headers['set-cookie'])[0].split(';')[0].slice('session='.length));
     await browser.post('/me/appointments').send(followUp('09:00')).expect(201);
 
-    const everything = JSON.stringify(await t.prisma.auditEvent.findMany());
+    const written = await t.prisma.auditEvent.findMany({ where: since, omit: { seq: true } });
+    expect(written.map((e) => e.action)).toEqual(expect.arrayContaining(['SIGNED_UP', 'APPOINTMENT_BOOKED']));
+    const everything = JSON.stringify(written);
     expect(everything).not.toContain(code);
     expect(everything).not.toContain(token);
     expect(everything).not.toContain(TEST_PASSWORD);
