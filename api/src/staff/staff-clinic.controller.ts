@@ -93,7 +93,7 @@ export class StaffClinicController {
       // The enum's order is HANDOFF, CALLBACK, URGENT: descending puts URGENT first.
       orderBy: [{ kind: 'desc' }, { createdAt: 'desc' }],
       take: 100,
-      include: { patient: { select: { fullName: true, email: true } } },
+      include: { patient: { select: { fullName: true, email: true, phone: true } } },
     });
     return requests.map((h) => ({
       id: h.id,
@@ -104,7 +104,7 @@ export class StaffClinicController {
       createdAt: h.createdAt.toISOString(),
       conversationId: h.conversationId,
       // Anonymous visitors have no account; staff answer them via the conversation.
-      patient: h.patient ? { fullName: h.patient.fullName, email: h.patient.email } : null,
+      patient: h.patient ? { fullName: h.patient.fullName, email: h.patient.email, phone: h.patient.phone } : null,
     }));
   }
 

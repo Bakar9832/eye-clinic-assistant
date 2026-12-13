@@ -11,7 +11,8 @@ interface Handoff {
   status: 'OPEN' | 'CLOSED';
   createdAt: string;
   conversationId: string | null;
-  patient: { fullName: string | null; email: string } | null;
+  // A walk-in registered by staff may have only a phone number.
+  patient: { fullName: string | null; email: string | null; phone?: string | null } | null;
 }
 
 const KIND = {
@@ -40,7 +41,7 @@ export function HandoffsPage() {
             <div className="flex flex-wrap items-baseline gap-x-3 text-sm text-slate-500">
               <span className={`rounded-md px-2 py-0.5 text-xs font-medium ${KIND[h.kind].style}`}>{KIND[h.kind].label}</span>
               <span>{clinic ? clinicTime(h.createdAt, clinic.timezone, 'ccc d LLL h:mm a') : ''}</span>
-              <span>{h.patient ? `${h.patient.fullName ?? '(no name)'} · ${h.patient.email}` : 'Guest (not logged in)'}</span>
+              <span>{h.patient ? `${h.patient.fullName ?? '(no name)'} · ${[h.patient.email, h.patient.phone].filter(Boolean).join(' · ')}` : 'Guest (not logged in)'}</span>
             </div>
             <p className="my-1">{h.reason}</p>
             {h.preferredTime && <p className="mb-1 text-sm text-slate-600">Best time to call: {h.preferredTime}</p>}

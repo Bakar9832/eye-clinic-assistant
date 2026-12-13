@@ -24,8 +24,11 @@ export class Patient {
   @Field(() => String, { nullable: true, description: 'Empty until the patient fills in their profile.' })
   fullName!: string | null;
 
-  @Field()
-  email!: string;
+  @Field(() => String, { nullable: true, description: 'Empty for a walk-in registered with a phone number only.' })
+  email!: string | null;
+
+  @Field(() => String, { nullable: true })
+  phone!: string | null;
 }
 
 @ObjectType()

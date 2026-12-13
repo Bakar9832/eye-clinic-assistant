@@ -4,7 +4,7 @@ import type { PrismaClient } from '../generated/prisma/client.js';
 
 export interface CallbackResult {
   status: 'CALLBACK_REQUESTED' | 'ALREADY_REQUESTED';
-  /** Where staff will reach the patient: the account's email. */
+  /** Where staff will reach the patient: the account's email, or its phone. */
   contact: string;
 }
 
@@ -18,9 +18,11 @@ export async function requestCallback(
   audit: AuditService,
   input: { patientId: string; conversationId?: string | null; reason: string; preferredTime?: string; actor: Actor; at: Date },
 ): Promise<CallbackResult> {
-  const patient = await prisma.patient.findUniqueOrThrow({ where: { id: input.patientId }, select: { email: true } });
+  const patient = await prisma.patient.findUniqueOrThrow({ where: { id: input.patientId }, select: { email: true, phone: true } });
+  // Every patient has one or the other (CHECK constraint).
+  const contact = (patient.email ?? patient.phone)!;
   const open = await prisma.handoffRequest.findFirst({ where: { patientId: input.patientId, kind: 'CALLBACK', status: 'OPEN' } });
-  if (open) return { status: 'ALREADY_REQUESTED', contact: patient.email };
+  if (open) return { status: 'ALREADY_REQUESTED', contact };
 
   await prisma.$transaction(async (tx) => {
     const request = await tx.handoffRequest.create({
@@ -39,5 +41,5 @@ export async function requestCallback(
       tx,
     );
   });
-  return { status: 'CALLBACK_REQUESTED', contact: patient.email };
+  return { status: 'CALLBACK_REQUESTED', contact };
 }

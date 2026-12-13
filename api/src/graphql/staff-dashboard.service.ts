@@ -97,7 +97,7 @@ export class StaffDashboardService {
     const rows = await this.prisma.patient.findMany({
       where: { id: { in: [...ids] } },
       // Selected field by field, so a date of birth can't be read here by accident.
-      select: { id: true, fullName: true, email: true },
+      select: { id: true, fullName: true, email: true, phone: true },
     });
     return new Map(rows.map((p) => [p.id, p]));
   }

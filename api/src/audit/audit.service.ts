@@ -54,6 +54,13 @@ export const MIN_REASON = 3;
 export const reasonRequired = () =>
   httpError(HttpStatus.BAD_REQUEST, 'REASON_REQUIRED', `Please give a reason (at least ${MIN_REASON} characters).`);
 
+/** The same rule, checked up front by staff routes so nothing is computed for nothing. */
+export function requireReason(reason: string | undefined): string {
+  const trimmed = reason?.trim() ?? '';
+  if (trimmed.length < MIN_REASON) throw reasonRequired();
+  return trimmed;
+}
+
 /** Writes to the append-only audit log, optionally inside the caller's transaction. */
 @Injectable()
 export class AuditService {

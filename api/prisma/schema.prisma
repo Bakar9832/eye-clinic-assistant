@@ -192,7 +192,10 @@ model Patient {
   id           String        @id @default(uuid()) @db.Uuid
   fullName     String?       @map("full_name")
   /// Always trimmed and lower-case (CHECK constraint), so one person = one account.
-  email        String        @unique
+  /// Optional for a walk-in created by staff: email or phone, at least one (CHECK).
+  email        String?       @unique
+  /// Digits with an optional leading + (CHECK). For patients without email, mainly.
+  phone        String?       @unique
   /// Second check before results are shown, so it is never sent back to the client.
   dateOfBirth  DateTime?     @map("date_of_birth") @db.Date
   /// The seeded patient behind the "Try as demo patient" button.
@@ -327,6 +330,10 @@ model Appointment {
   cancelledAt       DateTime?            @map("cancelled_at") @db.Timestamptz(3)
   /// When the patient arrived (CHECKED_IN).
   checkedInAt       DateTime?            @map("checked_in_at") @db.Timestamptz(3)
+  /// Merged into another visit by staff: this one is CANCELLED and points at the one kept (CHECK).
+  mergedIntoId      String?              @map("merged_into_id") @db.Uuid
+  mergedInto        Appointment?         @relation("MergedInto", fields: [mergedIntoId], references: [id])
+  mergedFrom        Appointment[]        @relation("MergedInto")
   /// Set when it was booked in a chat where urgent symptoms were mentioned: staff should
   /// look at it ("Attention needed"). Urgency never changes the slot or the queue.
   attentionReason   String?              @map("attention_reason")

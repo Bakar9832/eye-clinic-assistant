@@ -105,8 +105,9 @@ export class NotificationsService {
       where: {
         status: { in: CHANGEABLE },
         startsAt: { gt: now, lte: new Date(now.getTime() + settings.reminderHoursBefore * 3_600_000) },
-        // The demo patient's address is made up: never email it.
-        patient: { isDemo: false },
+        // The demo patient's address is made up: never email it. No email (a walk-in with
+        // only a phone): nothing to send.
+        patient: { isDemo: false, email: { not: null } },
       },
       include: { patient: true, appointmentType: true, allocations: { where: { active: true }, include: { resource: true } } },
     });
@@ -120,7 +121,7 @@ export class NotificationsService {
         patientId: a.patientId,
         appointmentId: a.id,
         email: {
-          to: a.patient.email,
+          to: a.patient.email!, // filtered above
           subject: `Reminder: your ${a.appointmentType.name.toLowerCase()} on ${when.toFormat('cccc d LLLL')} at ${when.toFormat('h:mm a')}`,
           text: [
             `Hello ${a.patient.fullName ?? 'there'},`,
@@ -148,7 +149,7 @@ export class NotificationsService {
   private async dueCheckups(settings: Settings, now: Date): Promise<Due[]> {
     const cutoff = DateTime.fromJSDate(now, { zone: settings.timezone }).minus({ months: settings.annualReminderMonths });
     const lastVisits = await this.prisma.appointment.findMany({
-      where: { status: 'COMPLETED', appointmentType: { annualReminder: true }, patient: { isDemo: false } },
+      where: { status: 'COMPLETED', appointmentType: { annualReminder: true }, patient: { isDemo: false, email: { not: null } } },
       orderBy: { startsAt: 'desc' },
       distinct: ['patientId'], // with the ordering: each patient's latest one
       include: { patient: true, appointmentType: true },
@@ -179,7 +180,7 @@ export class NotificationsService {
           dedupeKey: v.id,
           patientId: v.patientId,
           email: {
-            to: v.patient.email,
+            to: v.patient.email!, // filtered above
             subject: 'Time for your yearly eye check-up',
             text: [
               `Hello ${v.patient.fullName ?? 'there'},`,
@@ -200,7 +201,7 @@ export class NotificationsService {
       where: {
         glassesReadyAt: { not: null },
         appointment: {
-          patient: { isDemo: false },
+          patient: { isDemo: false, email: { not: null } },
           // Only ones not emailed yet, so this doesn't grow with every pair ever made.
           notifications: { none: { type: 'GLASSES_READY' } },
         },
@@ -213,7 +214,7 @@ export class NotificationsService {
       patientId: o.appointment.patientId,
       appointmentId: o.appointmentId,
       email: {
-        to: o.appointment.patient.email,
+        to: o.appointment.patient.email!, // filtered above
         subject: 'Your glasses are ready to collect',
         text: [
           `Hello ${o.appointment.patient.fullName ?? 'there'},`,

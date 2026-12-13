@@ -4,7 +4,7 @@ import { PASSWORD_MAX, PASSWORD_MIN } from './password.js';
 
 // Pasted emails often carry spaces; trim before the format check.
 // Passwords are never trimmed: a space can be part of one.
-const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
+export const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 
 /** Sign-up and forgot password both start here: email → a 6-digit code is sent to it. */
 export class RequestCodeDto {
@@ -14,8 +14,8 @@ export class RequestCodeDto {
   email!: string;
 }
 
-/** The code proves the inbox; the password becomes the account's (new) password. */
-export class SetPasswordDto extends RequestCodeDto {
+/** The code proves the inbox; the password becomes the account's (new) password. Staff use this as is. */
+export class CodeAndPasswordDto extends RequestCodeDto {
   @Matches(/^\d{6}$/, { message: 'code must be 6 digits' })
   code!: string;
 
@@ -23,7 +23,10 @@ export class SetPasswordDto extends RequestCodeDto {
   @IsString()
   @Length(PASSWORD_MIN, PASSWORD_MAX, { message: `password must be ${PASSWORD_MIN} to ${PASSWORD_MAX} characters` })
   password!: string;
+}
 
+/** A patient's sign-up or reset: the same, plus their name and date of birth on sign-up. */
+export class SetPasswordDto extends CodeAndPasswordDto {
   /** Sign-up asks for these too, so a new patient can book straight away. Same rules as the profile. */
   @IsOptional()
   @IsString()

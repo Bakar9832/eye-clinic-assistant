@@ -86,7 +86,7 @@ export class MeController {
 }
 
 /** The date of birth is never sent back: it's the second factor for results. */
-function toProfile(p: { email: string; fullName: string | null; dateOfBirth: Date | null; timezone: string | null }) {
+function toProfile(p: { email: string | null; fullName: string | null; dateOfBirth: Date | null; timezone: string | null }) {
   return {
     email: p.email,
     fullName: p.fullName,

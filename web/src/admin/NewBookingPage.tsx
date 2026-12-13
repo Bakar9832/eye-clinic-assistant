@@ -9,7 +9,8 @@ import { clinicTime } from './staff-api';
 interface PatientHit {
   id: string;
   fullName: string | null;
-  email: string;
+  email: string | null;
+  phone?: string | null;
 }
 
 interface Booked {
@@ -94,7 +95,7 @@ export function NewBookingPage() {
           Patient
           {patient ? (
             <span className="ml-2">
-              <strong>{patient.fullName ?? '(no name)'}</strong> · {patient.email}{' '}
+              <strong>{patient.fullName ?? '(no name)'}</strong> · {patient.email ?? patient.phone}{' '}
               <button type="button" onClick={() => setPatient(null)} className="text-slate-500 underline">
                 change
               </button>
@@ -102,7 +103,7 @@ export function NewBookingPage() {
           ) : (
             <input
               aria-label="Find patient"
-              placeholder="Name or email, at least 2 letters"
+              placeholder="Name, email or phone, at least 2 characters"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               className="mt-1 block w-full rounded-lg border border-line px-3 py-1.5 bg-white"
@@ -115,7 +116,7 @@ export function NewBookingPage() {
             {patients.data.map((p) => (
               <li key={p.id}>
                 <button type="button" onClick={() => setPatient(p)} className="w-full p-2 text-left text-sm hover:bg-slate-50">
-                  {p.fullName ?? '(no name)'} · {p.email}
+                  {p.fullName ?? '(no name)'} · {p.email ?? p.phone}
                 </button>
               </li>
             ))}

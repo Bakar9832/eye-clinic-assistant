@@ -455,7 +455,7 @@ describe('T9. handoff to staff', () => {
     const reception = await staffLogin(t, 'reception@clinic.example');
     const inbox = await reception.get('/staff/handoffs').expect(200);
     expect(inbox.body).toEqual([
-      expect.objectContaining({ reason, status: 'OPEN', patient: { fullName: 'Demo Patient', email: DEMO } }),
+      expect.objectContaining({ reason, status: 'OPEN', patient: { fullName: 'Demo Patient', email: DEMO, phone: null } }),
     ]);
     expect(JSON.stringify(await t.prisma.auditEvent.findMany({ omit: { seq: true } }))).not.toContain('eye drops');
 

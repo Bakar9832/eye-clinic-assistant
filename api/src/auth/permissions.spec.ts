@@ -84,7 +84,8 @@ type Cls = { name: string; prototype: Record<string, unknown> };
 const modules = import.meta.glob<Record<string, unknown>>(['../**/*.controller.ts', '../graphql/resolvers.ts'], { eager: true });
 const classes = Object.values(modules)
   .flatMap((m) => Object.values(m))
-  .filter((v): v is Cls => typeof v === 'function') as Cls[];
+  // Classes only (an exported arrow function has no prototype).
+  .filter((v): v is Cls => typeof v === 'function' && v.prototype !== undefined) as Cls[];
 
 function handlersOf(cls: Cls) {
   return Object.getOwnPropertyNames(cls.prototype)

@@ -50,10 +50,10 @@ describe('booking for a patient', () => {
     await patient.post('/staff/appointments').send(followUp('09:00')).expect(401);
   });
 
-  it('reception can find a patient by name or email, without seeing dates of birth', async () => {
+  it('reception can find a patient by name, email or phone, without seeing dates of birth', async () => {
     const desk = await reception();
     const res = await desk.get('/staff/patients').query({ query: 'demo' }).expect(200);
-    expect(res.body).toEqual([{ id: clinic.patients.demo.id, fullName: 'Demo Patient', email: 'demo.patient@example.com' }]);
+    expect(res.body).toEqual([{ id: clinic.patients.demo.id, fullName: 'Demo Patient', email: 'demo.patient@example.com', phone: null }]);
     await desk.get('/staff/patients').query({ query: 'd' }).expect(400);
   });
 });

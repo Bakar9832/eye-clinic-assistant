@@ -13,7 +13,7 @@ export interface SlotQuery {
   doctorId?: string;
   now?: Date;
   /** When moving an appointment, its own current holds must not block its new time. */
-  ignoreAppointmentId?: string;
+  ignoreAppointmentId?: string | string[];
 }
 
 /** Loads one day of the clinic from the database and hands it to the slot calculation. */
@@ -101,7 +101,7 @@ export class AvailabilityService {
             active: true,
             startsAt: { lt: range.lt },
             endsAt: { gt: range.gt },
-            ...(ignoreAppointmentId ? { NOT: { appointmentId: ignoreAppointmentId } } : {}),
+            ...(ignoreAppointmentId ? { NOT: { appointmentId: { in: [ignoreAppointmentId].flat() } } } : {}),
           },
         },
       },

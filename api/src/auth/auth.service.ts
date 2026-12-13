@@ -10,6 +10,8 @@ import { EmailSender } from '../notifications/email-sender.js';
 import { DUMMY_HASH, hashPassword, verifyPassword } from './password.js';
 
 const CODE_TTL_MINUTES = 10;
+/** A new staff member may not read their email straight away. */
+const STAFF_SETUP_CODE_HOURS = 24;
 const MAX_CODE_ATTEMPTS = 5;
 const SESSION_DAYS = 7;
 /** Staff sessions last one shift. */
@@ -22,7 +24,7 @@ const FAILURES_PER_IP = { limit: 20, windowMinutes: 60 };
 
 const minutes = (n: number) => n * 60_000;
 
-function normaliseEmail(email: string) {
+export function normaliseEmail(email: string) {
   return email.trim().toLowerCase();
 }
 
@@ -216,6 +218,65 @@ export class AuthService {
       : this.startSession({ patientId: account.id }, 'LOGIN_SUCCEEDED', ip, minutes(SESSION_DAYS * 24 * 60));
   }
 
+  /**
+   * A new (or locked-out) staff member's one-time code to set their own password, by
+   * email: nobody else ever knows it, so accounts are never shared. Only an admin asks
+   * for one (staff.manage). The newest code is the only one that works.
+   */
+  async sendStaffSetupCode(staffUserId: string) {
+    const user = await this.prisma.staffUser.findUniqueOrThrow({ where: { id: staffUserId } });
+    const now = this.clock.now();
+    const code = randomInt(0, 1_000_000).toString().padStart(6, '0');
+    await this.prisma.$transaction(async (tx) => {
+      await tx.loginCode.updateMany({ where: { email: user.email, consumedAt: null }, data: { consumedAt: now } });
+      await tx.loginCode.create({
+        data: {
+          email: user.email,
+          codeHash: this.hashCode(user.email, code, 'STAFF'),
+          createdAt: now,
+          expiresAt: new Date(now.getTime() + minutes(STAFF_SETUP_CODE_HOURS * 60)),
+        },
+      });
+    });
+    await this.email.send({
+      to: user.email,
+      subject: 'Set up your clinic staff account',
+      text:
+        `Hello ${user.displayName},\n\nAn administrator created (or reset) your staff account. ` +
+        `Your set-up code is ${code}. It expires in ${STAFF_SETUP_CODE_HOURS} hours.\n` +
+        'Open the staff page, choose "Set up my account", and pick your own password with it. ' +
+        "If you weren't expecting this, tell the clinic's administrator.",
+    });
+  }
+
+  /** The staff member proves their inbox with the code and chooses a password; any older sessions end. */
+  async setStaffPassword(rawEmail: string, code: string, password: string, ip: string | undefined): Promise<NewSession> {
+    const email = normaliseEmail(rawEmail);
+    const now = this.clock.now();
+    const invalid = () => httpError(HttpStatus.UNAUTHORIZED, 'INVALID_CODE', 'That code is wrong or has expired.');
+
+    const [loginCode, user] = await Promise.all([
+      this.prisma.loginCode.findFirst({ where: { email, consumedAt: null, expiresAt: { gt: now } }, orderBy: { createdAt: 'desc' } }),
+      this.prisma.staffUser.findFirst({ where: { email, active: true } }),
+    ]);
+    if (!loginCode || !user || loginCode.attempts >= MAX_CODE_ATTEMPTS || !this.matches(loginCode.codeHash, email, code, 'STAFF')) {
+      if (loginCode) await this.prisma.loginCode.update({ where: { id: loginCode.id }, data: { attempts: { increment: 1 } } });
+      await this.audit.record({ actor: { ...SYSTEM, ip }, action: 'LOGIN_FAILED', details: { method: 'staff-code' } });
+      throw invalid();
+    }
+
+    const passwordHash = await hashPassword(password);
+    await this.prisma.$transaction(async (tx) => {
+      // Conditional: the same code submitted twice at once is used once.
+      const { count } = await tx.loginCode.updateMany({ where: { id: loginCode.id, consumedAt: null }, data: { consumedAt: now } });
+      if (count === 0) throw invalid();
+      await tx.staffUser.update({ where: { id: user.id }, data: { passwordHash } });
+      await tx.session.updateMany({ where: { staffUserId: user.id, revokedAt: null }, data: { revokedAt: now } });
+      await this.audit.record({ actor: { type: 'STAFF', id: user.id, ip }, action: 'STAFF_PASSWORD_SET', entityType: 'StaffUser', entityId: user.id }, tx);
+    });
+    return this.startSession({ staffUserId: user.id }, 'STAFF_LOGIN_SUCCEEDED', ip, minutes(STAFF_SESSION_HOURS * 60));
+  }
+
   /** The session behind a cookie, or null if it's missing, revoked or expired. */
   async findSession(token: string | undefined) {
     if (!token) return null;
@@ -249,13 +310,14 @@ export class AuthService {
     return { token, expiresAt };
   }
 
-  private hashCode(email: string, code: string) {
-    return createHmac('sha256', this.secret).update(`PATIENT:${email}:${code}`).digest('hex');
+  /** The door is part of the hash: a staff set-up code never works at the patient door, and the other way round. */
+  private hashCode(email: string, code: string, door: 'PATIENT' | 'STAFF' = 'PATIENT') {
+    return createHmac('sha256', this.secret).update(`${door}:${email}:${code}`).digest('hex');
   }
 
   /** Constant-time comparison, so response timing doesn't leak how close a guess was. */
-  private matches(storedHash: string, email: string, code: string) {
-    return timingSafeEqual(Buffer.from(storedHash, 'hex'), Buffer.from(this.hashCode(email, code), 'hex'));
+  private matches(storedHash: string, email: string, code: string, door: 'PATIENT' | 'STAFF' = 'PATIENT') {
+    return timingSafeEqual(Buffer.from(storedHash, 'hex'), Buffer.from(this.hashCode(email, code, door), 'hex'));
   }
 }
 
