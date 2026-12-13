@@ -261,6 +261,15 @@ model Session {
   @@map("sessions")
 }
 
+/// Where an audited action came from: the patient's own pages, the chat agent's tools,
+/// the staff app, or the clinic's own jobs.
+enum AuditSource {
+  WEB
+  AGENT
+  STAFF
+  SYSTEM
+}
+
 enum AuditActorType {
   PATIENT
   STAFF
@@ -272,6 +281,8 @@ enum AuditActorType {
 /// Never holds login codes, session tokens, dates of birth or doctors' notes.
 model AuditEvent {
   id         String         @id @default(uuid()) @db.Uuid
+  /// Only goes up: the log's order, even within one millisecond.
+  seq        BigInt         @unique @default(autoincrement())
   at         DateTime       @db.Timestamptz(3)
   actorType  AuditActorType @map("actor_type")
   actorId    String?        @map("actor_id") @db.Uuid
@@ -280,9 +291,20 @@ model AuditEvent {
   entityId   String?        @map("entity_id") @db.Uuid
   ip         String?
   details    Json?
+  /// PATIENT, STAFF, DOCTOR or ADMIN (CHECK). Null for SYSTEM and for rows from before 2026-12-13.
+  actorRole  String?        @map("actor_role")
+  /// Where it came from. Null only for rows from before 2026-12-13.
+  source     AuditSource?
+  /// Why: required for a staff cancel, move, doctor change or merge.
+  reason     String?
+  /// The entity's safe state before and after (see audit/snapshots.ts). Never notes or other free text.
+  before     Json?
+  after      Json?
 
   @@index([actorType, actorId, at])
   @@index([entityType, entityId])
+  @@index([at])
+  @@index([action, at])
   @@map("audit_events")
 }
 

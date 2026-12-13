@@ -14,6 +14,7 @@ import { PrismaClient } from '../generated/prisma/client.js';
 import { OffersService } from '../offers/offers.service.js';
 import { ResultsService } from '../results/results.service.js';
 import { SchedulingError } from '../scheduling-error.js';
+import { handoffState } from '../audit/snapshots.js';
 
 /** Shown by the web page next to the agent's reply, straight from the tool. Never sent to the LLM. */
 export type Card =
@@ -381,11 +382,16 @@ export class ClinicToolsService {
   }
 
   private async handoff(args: Record<string, string | undefined>, who: AgentIdentity): Promise<ToolResult> {
-    const request = await this.prisma.handoffRequest.create({
-      data: { patientId: who.patientId, conversationId: who.conversationId, reason: args.reason!, createdAt: this.clock.now() },
+    await this.prisma.$transaction(async (tx) => {
+      const request = await tx.handoffRequest.create({
+        data: { patientId: who.patientId, conversationId: who.conversationId, reason: args.reason!, createdAt: this.clock.now() },
+      });
+      // The reason may describe symptoms, so it stays out of the audit log.
+      await this.audit.record(
+        { actor: this.actor(who), action: 'HANDOFF_CREATED', entityType: 'HandoffRequest', entityId: request.id, after: handoffState(request) },
+        tx,
+      );
     });
-    // The reason may describe symptoms, so it stays out of the audit log.
-    await this.audit.record({ actor: this.actor(who), action: 'HANDOFF_CREATED', entityType: 'HandoffRequest', entityId: request.id });
     return { data: { status: 'PASSED_TO_STAFF', message: 'A member of staff will follow this up.' } };
   }
 
@@ -428,7 +434,7 @@ export class ClinicToolsService {
     const start = await this.clinicTime(args.date!, args.time!);
     const doctorId = args.doctor ? await this.doctorId(args.doctor) : undefined;
     const appointment = await this.booking.book(patientId, { typeCode: args.type!, start, doctorId }, this.clock.now(), this.actor(who));
-    await flagIfUrgentConversation(this.prisma, who.conversationId, appointment.id);
+    await flagIfUrgentConversation(this.prisma, this.audit, who.conversationId, appointment.id);
     return this.ticket(appointment.id, who, 'BOOKED');
   }
 
@@ -509,7 +515,7 @@ export class ClinicToolsService {
     const patientId = this.patient(who);
     // An offer reveals what kind of result the patient had, so it needs the same check.
     if (!(await this.results.isUnlocked(who.sessionId))) return dobRequired();
-    const offers = await this.offers.takeUnshown(patientId);
+    const offers = await this.offers.takeUnshown(patientId, this.actor(who));
     return { data: { offers: offers.map((o) => ({ title: o.title, description: o.description })) } };
   }
 
@@ -522,8 +528,11 @@ export class ClinicToolsService {
     return who.patientId;
   }
 
+  /** Everything done through these tools is logged with source AGENT, for whoever the token names. */
   private actor(who: AgentIdentity): Actor {
-    return who.patientId ? { type: 'PATIENT', id: who.patientId, conversationId: who.conversationId } : { type: 'SYSTEM' };
+    return who.patientId
+      ? { type: 'PATIENT', id: who.patientId, conversationId: who.conversationId, source: 'AGENT' }
+      : { type: 'SYSTEM', source: 'AGENT' };
   }
 
   private settings() {

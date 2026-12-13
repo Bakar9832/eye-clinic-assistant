@@ -52,7 +52,7 @@ describe('staff only', () => {
     '{ doctors { id } }',
     `{ doctor(id: "00000000-0000-0000-0000-000000000000") { id } }`,
     `{ appointments(date: "${MON}") { id patient { email } } }`,
-    'mutation { cancelAppointment(id: "00000000-0000-0000-0000-000000000000") { id } }',
+    'mutation { cancelAppointment(id: "00000000-0000-0000-0000-000000000000", reason: "Patient phoned") { id } }',
   ];
 
   it('S1. without a staff login every query and the mutation are refused, with no data', async () => {
@@ -166,7 +166,7 @@ describe('errors: a code and a message, never a stack trace', () => {
 });
 
 describe('cancelAppointment: the same cancel as REST', () => {
-  const CANCEL = 'mutation($id: ID!) { cancelAppointment(id: $id) { id status } }';
+  const CANCEL = 'mutation($id: ID!, $reason: String! = "Patient phoned to cancel") { cancelAppointment(id: $id, reason: $reason) { id status } }';
 
   it('C1. reception cancels an upcoming booking: CANCELLED, the time is free again, audited as reception', async () => {
     const booked = await book(DEMO, '10:00');

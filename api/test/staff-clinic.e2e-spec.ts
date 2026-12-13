@@ -183,7 +183,7 @@ describe('recording an outcome', () => {
       actorType: 'STAFF',
       actorId: clinic.staff.drAyesha.id,
     });
-    expect(JSON.stringify(await t.prisma.auditEvent.findMany())).not.toContain(NOTE);
+    expect(JSON.stringify(await t.prisma.auditEvent.findMany({ omit: { seq: true } }))).not.toContain(NOTE);
   });
 });
 

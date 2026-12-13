@@ -151,7 +151,7 @@ describe('reading the result', () => {
 
     const actions = (await t.prisma.auditEvent.findMany({ where: { actorId: clinic.patients.demo.id } })).map((e) => e.action);
     expect(actions).toEqual(expect.arrayContaining(['DOB_CHECK_FAILED', 'DOB_CHECK_PASSED', 'RESULTS_VIEWED']));
-    const everything = JSON.stringify(await t.prisma.auditEvent.findMany());
+    const everything = JSON.stringify(await t.prisma.auditEvent.findMany({ omit: { seq: true } }));
     expect(everything).not.toContain('1999-09-09');
     expect(everything).not.toContain(DEMO_DOB);
   });

@@ -49,7 +49,7 @@ describe('urgent symptoms, found in code before the model', () => {
     await say(browser, 'can I book something?', conversation);
     expect(lastContext().urgentSymptoms).toBe(true);
     expect(await urgentAlerts()).toHaveLength(1);
-    expect(JSON.stringify(await t.prisma.auditEvent.findMany())).not.toContain('bleach');
+    expect(JSON.stringify(await t.prisma.auditEvent.findMany({ omit: { seq: true } }))).not.toContain('bleach');
 
     // A new conversation is a new alert.
     await say(browser, 'Sudden loss of vision in my left eye');
@@ -131,7 +131,13 @@ describe('request_callback', () => {
     const requests = await t.prisma.handoffRequest.findMany({ where: { kind: 'CALLBACK' } });
     expect(requests).toHaveLength(1);
     expect(requests[0]).toMatchObject({ patientId: clinic.patients.demo.id, preferredTime: 'weekday afternoons' });
-    expect(JSON.stringify(await t.prisma.auditEvent.findMany())).not.toContain('results');
+    // This patient's entries and the request's own (the log is never wiped, so not the whole table).
+    const entries = await t.prisma.auditEvent.findMany({
+      where: { OR: [{ actorId: clinic.patients.demo.id }, { entityId: requests[0].id }] },
+      omit: { seq: true },
+    });
+    expect(entries.map((e) => e.action)).toContain('CALLBACK_REQUESTED');
+    expect(JSON.stringify(entries)).not.toContain('results');
   });
 
   it('UC6. staff see urgent alerts first, with each kind and the best time to call', async () => {

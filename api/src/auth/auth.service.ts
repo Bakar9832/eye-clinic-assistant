@@ -155,20 +155,26 @@ export class AuthService {
     if (count === 0) throw invalid();
 
     const before = await this.prisma.patient.findUnique({ where: { email }, select: { passwordHash: true, fullName: true, dateOfBirth: true } });
-    const patient = await this.prisma.patient.upsert({
-      where: { email },
-      create: { email, passwordHash, fullName, dateOfBirth },
-      update: {
-        passwordHash,
-        ...(before?.fullName ? {} : { fullName }),
-        ...(before?.dateOfBirth ? {} : { dateOfBirth }),
-      },
-    });
     const reset = Boolean(before?.passwordHash);
-    if (reset) {
-      await this.prisma.session.updateMany({ where: { patientId: patient.id, revokedAt: null }, data: { revokedAt: now } });
-    }
-    await this.audit.record({ actor: { type: 'PATIENT', id: patient.id, ip }, action: reset ? 'PASSWORD_RESET' : 'SIGNED_UP' });
+    const patient = await this.prisma.$transaction(async (tx) => {
+      const row = await tx.patient.upsert({
+        where: { email },
+        create: { email, passwordHash, fullName, dateOfBirth },
+        update: {
+          passwordHash,
+          ...(before?.fullName ? {} : { fullName }),
+          ...(before?.dateOfBirth ? {} : { dateOfBirth }),
+        },
+      });
+      if (reset) {
+        await tx.session.updateMany({ where: { patientId: row.id, revokedAt: null }, data: { revokedAt: now } });
+      }
+      await this.audit.record(
+        { actor: { type: 'PATIENT', id: row.id, ip }, action: reset ? 'PASSWORD_RESET' : 'SIGNED_UP', entityType: 'Patient', entityId: row.id },
+        tx,
+      );
+      return row;
+    });
     return this.startSession({ patientId: patient.id }, 'LOGIN_SUCCEEDED', ip, minutes(SESSION_DAYS * 24 * 60));
   }
 

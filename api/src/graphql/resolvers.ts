@@ -66,13 +66,17 @@ export class AppointmentResolver {
   /**
    * The same cancel as the patient's own, acting for the appointment's patient: only
    * upcoming, booked appointments; races settled by the database; audited, with the
-   * staff member as the one who did it.
+   * staff member as the one who did it and the reason they gave (required).
    */
   @Mutation(() => Appointment)
   @Requires('appointment.change_any')
-  async cancelAppointment(@Args('id', { type: () => ID }) id: string, @CurrentStaff() staff: StaffActor) {
+  async cancelAppointment(
+    @Args('id', { type: () => ID }) id: string,
+    @Args('reason', { description: 'Why, for the audit log (at least 3 characters).' }) reason: string,
+    @CurrentStaff() staff: StaffActor,
+  ) {
     const { patientId } = await this.dashboard.appointment(id);
-    await this.booking.cancel(patientId, id, this.clock.now(), staff);
+    await this.booking.cancel(patientId, id, this.clock.now(), staff, reason);
     return this.dashboard.appointment(id);
   }
 }

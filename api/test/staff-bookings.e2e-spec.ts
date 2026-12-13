@@ -77,9 +77,10 @@ describe('overrides', () => {
     const event = await t.prisma.auditEvent.findFirstOrThrow({ where: { entityId: res.body.id, action: 'APPOINTMENT_BOOKED' } });
     expect(event.details).toEqual({
       override: true,
-      reason: REASON,
       warnings: ['Dr Ayesha: 5:00 PM-5:15 PM is outside their working hours.'],
     });
+    expect(event.reason).toBe(REASON);
+    expect(event).toMatchObject({ actorRole: 'STAFF', source: 'STAFF' });
   });
 
   it('an off-grid time is a soft rule too', async () => {

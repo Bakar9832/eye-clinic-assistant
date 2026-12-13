@@ -109,7 +109,7 @@ describe('a DOCTOR records outcomes, and cannot book, move or cancel', () => {
   it('cannot cancel through the dashboard', async () => {
     const booked = await bookFollowUp(DEMO, '09:00', 'ayesha');
     const ayesha = await staffLogin(t, AYESHA);
-    const res = await gql(ayesha, `mutation { cancelAppointment(id: "${booked.id}") { id } }`);
+    const res = await gql(ayesha, `mutation { cancelAppointment(id: "${booked.id}", reason: "Patient phoned") { id } }`);
     expect(res.errors?.[0].extensions.code).toBe('FORBIDDEN');
     expect((await t.prisma.appointment.findUniqueOrThrow({ where: { id: booked.id } })).status).toBe('BOOKED');
   });

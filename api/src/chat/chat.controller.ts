@@ -111,7 +111,7 @@ export class ChatController {
     ).reverse();
 
     // Urgent symptoms and urgency claims are handled in code before the model sees the message.
-    const { urgent } = await screenMessage(this.prisma, { message: body.message, patientId: owner.patientId, conversationId: conversation.id, at: now });
+    const { urgent } = await screenMessage(this.prisma, this.audit, { message: body.message, patientId: owner.patientId, conversationId: conversation.id, at: now });
 
     const settings = await clinicSettings(this.prisma);
     const stalled = await checkStalled(this.prisma, {
@@ -189,7 +189,7 @@ export class ChatController {
       this.clock.now(),
       { ...me, conversationId: id },
     );
-    await flagIfUrgentConversation(this.prisma, id, booked.id);
+    await flagIfUrgentConversation(this.prisma, this.audit, id, booked.id);
     const a = await this.prisma.appointment.findUniqueOrThrow({
       where: { id: booked.id },
       include: { appointmentType: true, allocations: { include: { resource: true } } },

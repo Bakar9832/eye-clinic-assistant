@@ -8,6 +8,7 @@ import { PrismaClient } from '../generated/prisma/client.js';
 import { httpError } from '../http/http-error.js';
 import { Requires } from '../auth/permissions.js';
 import { CurrentStaff, StaffGuard, type StaffActor } from './staff.guard.js';
+import { AuditService } from '../audit/audit.service.js';
 
 class OverrideDto {
   /** Why the soft rules are being bent. Kept in the audit log. */
@@ -38,12 +39,13 @@ export class StaffBookingsController {
     private readonly prisma: PrismaClient,
     private readonly booking: BookingService,
     private readonly clock: Clock,
+    private readonly audit: AuditService,
   ) {}
 
   /** Find a patient by name or email. Enough to identify them; no date of birth. */
   @Get('patients')
   @Requires('patient.search')
-  async findPatients(@Query('query') query?: string) {
+  async findPatients(@CurrentStaff() staff: StaffActor, @Query('query') query?: string) {
     const q = query?.trim() ?? '';
     if (q.length < 2) throw httpError(HttpStatus.BAD_REQUEST, 'INVALID_INPUT', 'Search for at least 2 characters.');
     const patients = await this.prisma.patient.findMany({
@@ -53,6 +55,13 @@ export class StaffBookingsController {
       select: { id: true, fullName: true, email: true },
       orderBy: { fullName: 'asc' },
       take: 20,
+    });
+    // Whose records were shown, not what was typed (it may be a name).
+    await this.audit.record({
+      actor: staff,
+      action: 'PATIENTS_SEARCHED',
+      entityType: 'Patient',
+      details: { found: patients.length, patientIds: patients.map((p) => p.id) },
     });
     return patients;
   }

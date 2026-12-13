@@ -168,7 +168,7 @@ describe('what is kept, and the record of each run', () => {
 
     expect(first).toEqual({ chats: 1, handoffs: 0, loginCodes: 0, loginFailures: 0, guardrailEvents: 0, sessions: 0 });
     expect(second).toEqual({ chats: 0, handoffs: 0, loginCodes: 0, loginFailures: 0, guardrailEvents: 0, sessions: 0 });
-    const runs = await prisma.auditEvent.findMany({ where: { action: 'RETENTION_RUN' } });
+    const runs = await prisma.auditEvent.findMany({ where: { action: 'RETENTION_RUN' }, omit: { seq: true } });
     // Only this test's two runs: older rows may predate a newly counted table.
     const ours = runs.filter((r) => !before.has(r.id));
     expect(ours).toHaveLength(2);

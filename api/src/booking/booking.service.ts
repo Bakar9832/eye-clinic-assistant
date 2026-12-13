@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { DateTime } from 'luxon';
 import { AuditService, SYSTEM, type Actor } from '../audit/audit.service.js';
+import { appointmentState } from '../audit/snapshots.js';
 import { AvailabilityService, type SlotQuery } from '../availability/availability.service.js';
 import type { Slot } from '../availability/types.js';
 import { clinicSettings } from '../clinic-settings.js';
@@ -26,6 +27,8 @@ export interface RescheduleRequest {
   start: Date;
   /** Omitted = keep the same doctor. */
   doctorId?: string;
+  /** Why. Optional for a patient; staff must give one (the audit log refuses otherwise). */
+  reason?: string;
 }
 
 /** How many times to retry when another booking grabbed a resource at the same moment. */
@@ -100,11 +103,14 @@ export class BookingService {
     if (!request.override) throw new SchedulingError('OVERRIDE_REQUIRED', warnings);
 
     try {
-      return await this.createAppointment(patientId, type.id, slot, actor, {
-        override: true,
-        reason: request.override.reason,
-        warnings: warnings.map((w) => w.message),
-      });
+      return await this.createAppointment(
+        patientId,
+        type.id,
+        slot,
+        actor,
+        { override: true, warnings: warnings.map((w) => w.message) },
+        request.override.reason,
+      );
     } catch (error) {
       if (isOverlapViolation(error)) throw slotTaken();
       throw error;
@@ -151,6 +157,7 @@ export class BookingService {
 
     return this.placeOnSlot(query, request.start, now, (slot) =>
       this.prisma.$transaction(async (tx) => {
+        const before = await appointmentState(tx, appointmentId);
         // Checked again inside the transaction: it may have been cancelled meanwhile.
         const { count } = await tx.appointment.updateMany({
           where: { id: appointmentId, patientId, status: 'BOOKED', startsAt: { gt: now } },
@@ -170,6 +177,9 @@ export class BookingService {
             entityType: 'Appointment',
             entityId: appointmentId,
             details: { from: appointment.startsAt.toISOString(), to: slot.start.toISOString() },
+            reason: request.reason,
+            before,
+            after: await appointmentState(tx, appointmentId),
           },
           tx,
         );
@@ -181,18 +191,19 @@ export class BookingService {
     );
   }
 
-  /** A patient cancels one of their own future appointments. */
-  async cancel(patientId: string, appointmentId: string, now = new Date(), actor: Actor = SYSTEM) {
-    return this.loggingRefusals('CANCEL', patientId, actor, now, () => this.cancelChecked(patientId, appointmentId, now, actor));
+  /** A patient cancels one of their own future appointments (or staff, for them, with a reason). */
+  async cancel(patientId: string, appointmentId: string, now = new Date(), actor: Actor = SYSTEM, reason?: string) {
+    return this.loggingRefusals('CANCEL', patientId, actor, now, () => this.cancelChecked(patientId, appointmentId, now, actor, reason));
   }
 
-  private async cancelChecked(patientId: string, appointmentId: string, now: Date, actor: Actor) {
+  private async cancelChecked(patientId: string, appointmentId: string, now: Date, actor: Actor, reason?: string) {
     if (!UUID.test(appointmentId)) throw notFound();
     await this.refuseTooManyChanges(patientId, now, actor);
 
     return this.prisma.$transaction(async (tx) => {
       const appointment = await tx.appointment.findFirst({ where: { id: appointmentId, patientId } });
       if (!appointment) throw notFound();
+      const before = await appointmentState(tx, appointmentId);
 
       // Conditional update: if two cancels race, only one changes the row.
       const { count } = await tx.appointment.updateMany({
@@ -208,7 +219,15 @@ export class BookingService {
       // Kept for history, but no longer blocks anyone's calendar.
       await tx.resourceAllocation.updateMany({ where: { appointmentId }, data: { active: false } });
       await this.audit.record(
-        { actor, action: 'APPOINTMENT_CANCELLED', entityType: 'Appointment', entityId: appointmentId },
+        {
+          actor,
+          action: 'APPOINTMENT_CANCELLED',
+          entityType: 'Appointment',
+          entityId: appointmentId,
+          reason,
+          before,
+          after: await appointmentState(tx, appointmentId),
+        },
         tx,
       );
       return tx.appointment.findUniqueOrThrow({ where: { id: appointmentId } });
@@ -384,6 +403,7 @@ export class BookingService {
     slot: Slot,
     actor: Actor,
     details?: Prisma.InputJsonObject,
+    reason?: string,
   ) {
     for (let tries = 0; ; tries++) {
       try {
@@ -402,7 +422,15 @@ export class BookingService {
             include: { allocations: true },
           });
           await this.audit.record(
-            { actor, action: 'APPOINTMENT_BOOKED', entityType: 'Appointment', entityId: appointment.id, details },
+            {
+              actor,
+              action: 'APPOINTMENT_BOOKED',
+              entityType: 'Appointment',
+              entityId: appointment.id,
+              details,
+              reason,
+              after: await appointmentState(tx, appointment.id),
+            },
             tx,
           );
           return appointment;

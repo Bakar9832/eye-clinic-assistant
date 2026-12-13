@@ -203,7 +203,7 @@ describe('audit log', () => {
     const token = decodeURIComponent(([] as string[]).concat(res.headers['set-cookie'])[0].split(';')[0].slice('session='.length));
     await browser.post('/me/appointments').send(followUp('09:00')).expect(201);
 
-    const everything = JSON.stringify(await t.prisma.auditEvent.findMany());
+    const everything = JSON.stringify(await t.prisma.auditEvent.findMany({ omit: { seq: true } }));
     expect(everything).not.toContain(code);
     expect(everything).not.toContain(token);
     expect(everything).not.toContain(TEST_PASSWORD);

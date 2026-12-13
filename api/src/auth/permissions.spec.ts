@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 import { GUARDS_METADATA, METHOD_METADATA } from '@nestjs/common/constants.js';
 import { RESOLVER_TYPE_METADATA } from '@nestjs/graphql/dist/graphql.constants.js';
 import { SessionGuard } from './session.guard.js';

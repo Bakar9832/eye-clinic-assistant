@@ -8,6 +8,8 @@ import { httpError } from '../http/http-error.js';
 import { OutcomesService } from '../outcomes/outcomes.service.js';
 import { Requires } from '../auth/permissions.js';
 import { CurrentStaff, scheduleScope, StaffGuard, type StaffActor } from './staff.guard.js';
+import { AuditService } from '../audit/audit.service.js';
+import { handoffState } from '../audit/snapshots.js';
 
 class OutcomeDto {
   @IsIn(Object.values(OutcomeCode), { message: `code must be one of ${Object.values(OutcomeCode).join(', ')}` })
@@ -27,6 +29,7 @@ export class StaffClinicController {
     private readonly prisma: PrismaClient,
     private readonly outcomes: OutcomesService,
     private readonly clock: Clock,
+    private readonly audit: AuditService,
   ) {}
 
   /**
@@ -143,11 +146,25 @@ export class StaffClinicController {
   @Post('handoffs/:id/close')
   @Requires('task.manage')
   @HttpCode(HttpStatus.OK)
-  async closeHandoff(@Param('id') id: string) {
-    const { count } = /^[0-9a-f-]{36}$/i.test(id)
-      ? await this.prisma.handoffRequest.updateMany({ where: { id, status: 'OPEN' }, data: { status: 'CLOSED' } })
-      : { count: 0 };
-    if (count === 0) throw httpError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'No open handoff with that id.');
+  async closeHandoff(@CurrentStaff() staff: StaffActor, @Param('id') id: string) {
+    if (!/^[0-9a-f-]{36}$/i.test(id)) throw httpError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'No open handoff with that id.');
+    await this.prisma.$transaction(async (tx) => {
+      // Conditional, so two staff closing it at once close (and log) it once.
+      const { count } = await tx.handoffRequest.updateMany({ where: { id, status: 'OPEN' }, data: { status: 'CLOSED' } });
+      if (count === 0) throw httpError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'No open handoff with that id.');
+      const closed = await tx.handoffRequest.findUniqueOrThrow({ where: { id } });
+      await this.audit.record(
+        {
+          actor: staff,
+          action: 'HANDOFF_CLOSED',
+          entityType: 'HandoffRequest',
+          entityId: id,
+          before: handoffState({ ...closed, status: 'OPEN' }),
+          after: handoffState(closed),
+        },
+        tx,
+      );
+    });
     return { id, status: 'CLOSED' };
   }
 
@@ -179,6 +196,7 @@ export class StaffClinicController {
   @Requires('outcome.record')
   async read(@CurrentStaff() doctor: StaffActor, @Param('id') id: string) {
     const { outcome, editableUntil } = await this.outcomes.forCorrection(doctor, id);
+    await this.audit.record({ actor: doctor, action: 'OUTCOME_VIEWED', entityType: 'Appointment', entityId: id });
     return {
       ...toView(outcome),
       editableUntil: editableUntil.toISOString(),

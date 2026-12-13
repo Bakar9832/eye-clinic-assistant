@@ -5,6 +5,7 @@ import { clinicSettings } from '../clinic-settings.js';
 import { PrismaClient } from '../generated/prisma/client.js';
 import { httpError } from '../http/http-error.js';
 import type { StaffActor } from '../staff/staff.guard.js';
+import { appointmentTypeState, pick, staffUserState, workingHoursState } from '../audit/snapshots.js';
 
 export interface SettingsChange {
   name?: string;
@@ -56,9 +57,18 @@ export class AdminService {
 
   async updateSettings(admin: StaffActor, change: SettingsChange, now: Date) {
     const settings = await this.prisma.$transaction(async (tx) => {
+      const fields = changedFields(change);
+      const previous = await tx.clinicSetting.findUniqueOrThrow({ where: { id: 1 } });
       const updated = await tx.clinicSetting.update({ where: { id: 1 }, data: change });
       await this.audit.record(
-        { actor: admin, action: 'SETTINGS_UPDATED', entityType: 'ClinicSetting', details: { fields: changedFields(change) } },
+        {
+          actor: admin,
+          action: 'SETTINGS_UPDATED',
+          entityType: 'ClinicSetting',
+          details: { fields },
+          before: pick(previous, fields),
+          after: pick(updated, fields),
+        },
         tx,
       );
       return updated;
@@ -107,6 +117,8 @@ export class AdminService {
           entityType: 'AppointmentType',
           entityId: type.id,
           details: { fields: changedFields(change) },
+          before: appointmentTypeState(type),
+          after: appointmentTypeState(updated),
         },
         tx,
       );
@@ -124,6 +136,7 @@ export class AdminService {
     }
 
     const workingHours = await this.prisma.$transaction(async (tx) => {
+      const before = workingHoursState(await tx.workingHours.findMany({ where: { resourceId } }));
       await tx.workingHours.deleteMany({ where: { resourceId } });
       await tx.workingHours.createMany({ data: windows.map((w) => ({ resourceId, ...w })) });
       await this.audit.record(
@@ -133,6 +146,8 @@ export class AdminService {
           entityType: 'Resource',
           entityId: resourceId,
           details: { windows: windows.length },
+          before,
+          after: workingHoursState(windows),
         },
         tx,
       );
@@ -160,7 +175,8 @@ export class AdminService {
     return this.prisma.$transaction(async (tx) => {
       const timeOff = await tx.timeOff.create({ data: { resourceId, startsAt, endsAt, reason } });
       await this.audit.record(
-        { actor: admin, action: 'TIME_OFF_ADDED', entityType: 'Resource', entityId: resourceId },
+        // The leave's reason is the staff member's own business: not logged.
+        { actor: admin, action: 'TIME_OFF_ADDED', entityType: 'Resource', entityId: resourceId, after: { startsAt: startsAt.toISOString(), endsAt: endsAt.toISOString() } },
         tx,
       );
       return timeOff;
@@ -182,7 +198,9 @@ export class AdminService {
           action: 'STAFF_USER_UPDATED',
           entityType: 'StaffUser',
           entityId: staffUserId,
-          details: { fields: ['active'], active },
+          details: { fields: ['active'] },
+          before: staffUserState(user),
+          after: staffUserState(updated),
         },
         tx,
       );

@@ -456,7 +456,7 @@ describe('T9. handoff to staff', () => {
     expect(inbox.body).toEqual([
       expect.objectContaining({ reason, status: 'OPEN', patient: { fullName: 'Demo Patient', email: DEMO } }),
     ]);
-    expect(JSON.stringify(await t.prisma.auditEvent.findMany())).not.toContain('eye drops');
+    expect(JSON.stringify(await t.prisma.auditEvent.findMany({ omit: { seq: true } }))).not.toContain('eye drops');
 
     await reception.post(`/staff/handoffs/${inbox.body[0].id}/close`).send({}).expect(200);
     expect((await reception.get('/staff/handoffs').expect(200)).body).toEqual([]);

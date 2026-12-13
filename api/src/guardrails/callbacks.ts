@@ -1,4 +1,5 @@
 import type { Actor, AuditService } from '../audit/audit.service.js';
+import { handoffState } from '../audit/snapshots.js';
 import type { PrismaClient } from '../generated/prisma/client.js';
 
 export interface CallbackResult {
@@ -21,17 +22,22 @@ export async function requestCallback(
   const open = await prisma.handoffRequest.findFirst({ where: { patientId: input.patientId, kind: 'CALLBACK', status: 'OPEN' } });
   if (open) return { status: 'ALREADY_REQUESTED', contact: patient.email };
 
-  const request = await prisma.handoffRequest.create({
-    data: {
-      kind: 'CALLBACK',
-      patientId: input.patientId,
-      conversationId: input.conversationId ?? null,
-      reason: input.reason,
-      preferredTime: input.preferredTime,
-      createdAt: input.at,
-    },
+  await prisma.$transaction(async (tx) => {
+    const request = await tx.handoffRequest.create({
+      data: {
+        kind: 'CALLBACK',
+        patientId: input.patientId,
+        conversationId: input.conversationId ?? null,
+        reason: input.reason,
+        preferredTime: input.preferredTime,
+        createdAt: input.at,
+      },
+    });
+    // The reason may describe symptoms, so it stays out of the audit log.
+    await audit.record(
+      { actor: input.actor, action: 'CALLBACK_REQUESTED', entityType: 'HandoffRequest', entityId: request.id, after: handoffState(request) },
+      tx,
+    );
   });
-  // The reason may describe symptoms, so it stays out of the audit log.
-  await audit.record({ actor: input.actor, action: 'CALLBACK_REQUESTED', entityType: 'HandoffRequest', entityId: request.id });
   return { status: 'CALLBACK_REQUESTED', contact: patient.email };
 }

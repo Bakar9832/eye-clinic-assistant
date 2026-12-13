@@ -1,4 +1,6 @@
 import { claimsUrgency, urgentSymptoms } from '../chat/urgent-symptoms.js';
+import { SYSTEM, type AuditService } from '../audit/audit.service.js';
+import { appointmentState, handoffState } from '../audit/snapshots.js';
 import type { PrismaClient } from '../generated/prisma/client.js';
 import { recordGuardrail } from './guardrails.js';
 
@@ -14,6 +16,7 @@ const ATTENTION = 'Booked in a chat that mentioned urgent eye symptoms: please c
  */
 export async function screenMessage(
   prisma: PrismaClient,
+  audit: AuditService,
   input: { message: string; patientId: string | null; conversationId: string; at: Date },
 ): Promise<{ urgent: boolean }> {
   const { message, patientId, conversationId, at } = input;
@@ -21,15 +24,18 @@ export async function screenMessage(
   const symptoms = urgentSymptoms(message);
 
   if (symptoms.length > 0 && !alreadyUrgent) {
-    await prisma.handoffRequest.create({
-      data: {
-        kind: 'URGENT',
-        patientId,
-        conversationId,
-        // The matched labels, not the patient's words: enough for staff to act on.
-        reason: `Urgent eye symptoms mentioned in the chat (${symptoms.join(', ')}). The patient was told to seek emergency care; please contact them.`,
-        createdAt: at,
-      },
+    await prisma.$transaction(async (tx) => {
+      const alert = await tx.handoffRequest.create({
+        data: {
+          kind: 'URGENT',
+          patientId,
+          conversationId,
+          // The matched labels, not the patient's words: enough for staff to act on.
+          reason: `Urgent eye symptoms mentioned in the chat (${symptoms.join(', ')}). The patient was told to seek emergency care; please contact them.`,
+          createdAt: at,
+        },
+      });
+      await audit.record({ actor: SYSTEM, action: 'URGENT_ALERT_CREATED', entityType: 'HandoffRequest', entityId: alert.id, after: handoffState(alert) }, tx);
     });
     await recordGuardrail(prisma, {
       kind: 'URGENT_SYMPTOMS',
@@ -61,8 +67,21 @@ export async function screenMessage(
 }
 
 /** A booking made in a conversation with urgent symptoms is flagged for staff ("Attention needed"). */
-export async function flagIfUrgentConversation(prisma: PrismaClient, conversationId: string | undefined, appointmentId: string) {
+export async function flagIfUrgentConversation(
+  prisma: PrismaClient,
+  audit: AuditService,
+  conversationId: string | undefined,
+  appointmentId: string,
+) {
   if (!conversationId) return;
   const urgent = await prisma.handoffRequest.findFirst({ where: { conversationId, kind: 'URGENT' } });
-  if (urgent) await prisma.appointment.update({ where: { id: appointmentId }, data: { attentionReason: ATTENTION } });
+  if (!urgent) return;
+  await prisma.$transaction(async (tx) => {
+    const before = await appointmentState(tx, appointmentId);
+    await tx.appointment.update({ where: { id: appointmentId }, data: { attentionReason: ATTENTION } });
+    await audit.record(
+      { actor: SYSTEM, action: 'APPOINTMENT_FLAGGED_URGENT', entityType: 'Appointment', entityId: appointmentId, before, after: { ...before, attention: true } },
+      tx,
+    );
+  });
 }

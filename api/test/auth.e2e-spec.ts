@@ -100,7 +100,7 @@ describe('sign-up and password reset (emailed code, then a password)', { timeout
     expect(rows[0].passwordHash).not.toBe(rows[1].passwordHash);
     expect(JSON.stringify(rows)).not.toContain('same-password-1');
     // Nor in the audit log.
-    expect(JSON.stringify(await t.prisma.auditEvent.findMany())).not.toContain('same-password-1');
+    expect(JSON.stringify(await t.prisma.auditEvent.findMany({ omit: { seq: true } }))).not.toContain('same-password-1');
   });
 
   it('PW6. a password under 8 characters is refused, and the code still works afterwards', async () => {
@@ -255,7 +255,7 @@ describe('logging in with a password', { timeout: 60_000 }, () => {
     const failures = await t.prisma.loginFailure.findMany();
     expect(failures).toHaveLength(1);
     expect(failures[0].email).toBe(DEMO);
-    const everything = JSON.stringify([failures, await t.prisma.auditEvent.findMany()]);
+    const everything = JSON.stringify([failures, await t.prisma.auditEvent.findMany({ omit: { seq: true } })]);
     expect(everything).not.toContain('secret-guess-123');
   });
 

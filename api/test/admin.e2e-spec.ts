@@ -253,6 +253,8 @@ describe('E7. audit', () => {
     expect(byAction.get('APPOINTMENT_TYPE_UPDATED')?.details).toEqual({ fields: ['typicalMin'] });
     expect(byAction.has('WORKING_HOURS_REPLACED')).toBe(true);
     expect(byAction.has('TIME_OFF_ADDED')).toBe(true);
-    expect(byAction.get('STAFF_USER_UPDATED')?.details).toEqual({ fields: ['active'], active: false });
+    expect(byAction.get('STAFF_USER_UPDATED')?.details).toEqual({ fields: ['active'] });
+    expect(byAction.get('STAFF_USER_UPDATED')?.before).toEqual({ role: 'STAFF', active: true });
+    expect(byAction.get('STAFF_USER_UPDATED')?.after).toEqual({ role: 'STAFF', active: false });
   });
 });
