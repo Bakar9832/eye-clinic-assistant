@@ -6,6 +6,7 @@ import { PrismaClient, type NotificationType } from '../generated/prisma/client.
 import { doctorOf } from '../mcp/clinic-tools.service.js';
 import { isUniqueViolation } from '../prisma/db-errors.js';
 import { EmailSender, type Email } from './email-sender.js';
+import { ACTIVE, CHANGEABLE } from '../appointments/status.js';
 
 /** A claim older than this with no sentAt is from a run that crashed mid-send: try again. */
 const STALE_CLAIM_MINUTES = 10;
@@ -98,11 +99,11 @@ export class NotificationsService {
     return due.filter((d) => !taken.has(`${d.type}|${d.dedupeKey}`));
   }
 
-  /** Booked appointments starting within the reminder window. */
+  /** Booked (or confirmed) appointments starting within the reminder window. */
   private async dueReminders(settings: Settings, now: Date): Promise<Due[]> {
     const appointments = await this.prisma.appointment.findMany({
       where: {
-        status: 'BOOKED',
+        status: { in: CHANGEABLE },
         startsAt: { gt: now, lte: new Date(now.getTime() + settings.reminderHoursBefore * 3_600_000) },
         // The demo patient's address is made up: never email it.
         patient: { isDemo: false },
@@ -160,7 +161,7 @@ export class NotificationsService {
         await this.prisma.appointment.findMany({
           where: {
             patientId: { in: old.map((v) => v.patientId) },
-            status: 'BOOKED',
+            status: { in: ACTIVE },
             startsAt: { gt: now },
             appointmentType: { annualReminder: true },
           },

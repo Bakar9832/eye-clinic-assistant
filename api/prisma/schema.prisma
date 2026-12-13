@@ -30,10 +30,14 @@ enum Skill {
   PAEDIATRIC
 }
 
+/// Allowed moves between these: src/appointments/status.ts.
 enum AppointmentStatus {
   BOOKED
+  CONFIRMED
+  CHECKED_IN
   CANCELLED
   COMPLETED
+  NO_SHOW
 }
 
 /// Single row (id = 1). Admin-editable later.
@@ -321,6 +325,8 @@ model Appointment {
   status            AppointmentStatus    @default(BOOKED)
   createdAt         DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
   cancelledAt       DateTime?            @map("cancelled_at") @db.Timestamptz(3)
+  /// When the patient arrived (CHECKED_IN).
+  checkedInAt       DateTime?            @map("checked_in_at") @db.Timestamptz(3)
   /// Set when it was booked in a chat where urgent symptoms were mentioned: staff should
   /// look at it ("Attention needed"). Urgency never changes the slot or the queue.
   attentionReason   String?              @map("attention_reason")
@@ -425,6 +431,8 @@ enum HandoffStatus {
 
 /// Why a person is needed. URGENT ones are listed first for staff.
 enum HandoffKind {
+  /// The patient missed their appointment: contact them to rebook. (First, so it sorts last.)
+  NO_SHOW
   /// The agent passed on a question it may not answer (medical advice, complaints, ...).
   HANDOFF
   /// The patient asked for a call back (request_callback). Staff use the account email.

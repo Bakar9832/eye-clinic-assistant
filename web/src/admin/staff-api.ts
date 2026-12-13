@@ -1,3 +1,4 @@
+import type { AppointmentStatus } from '../api/types';
 import { useQuery } from '@tanstack/react-query';
 import { DateTime } from 'luxon';
 import { api, ApiError } from '../api/client';
@@ -23,7 +24,7 @@ export interface ScheduleItem {
   reference: string;
   start: string;
   end: string;
-  status: 'BOOKED' | 'CANCELLED' | 'COMPLETED';
+  status: AppointmentStatus;
   type: { code: string; name: string };
   patient: { fullName: string | null };
   doctor: string | null;

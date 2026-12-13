@@ -5,6 +5,7 @@ import { PrismaClient, type OutcomeCode } from '../generated/prisma/client.js';
 import { httpError } from '../http/http-error.js';
 import type { StaffActor } from '../staff/staff.guard.js';
 import { outcomeState } from '../audit/snapshots.js';
+import { nextStatus, statusesFor } from '../appointments/status.js';
 
 export interface OutcomeInput {
   code: OutcomeCode;
@@ -27,22 +28,24 @@ export class OutcomesService {
 
   async record(doctor: StaffActor, appointmentId: string, input: OutcomeInput, now: Date) {
     const appointment = await this.ownExam(doctor, appointmentId);
-    if (appointment.status === 'CANCELLED') {
-      throw httpError(HttpStatus.CONFLICT, 'NOT_RECORDABLE', 'This appointment was cancelled.');
-    }
     if (appointment.outcome || appointment.status === 'COMPLETED') {
       throw httpError(HttpStatus.CONFLICT, 'ALREADY_RECORDED', 'An outcome is already recorded. Correct it instead.');
     }
-    if (appointment.startsAt > now) {
-      throw httpError(HttpStatus.CONFLICT, 'TOO_EARLY', "The appointment hasn't started yet.");
+    if (appointment.status === 'CANCELLED' || appointment.status === 'NO_SHOW') {
+      throw httpError(HttpStatus.CONFLICT, 'NOT_RECORDABLE', `This appointment is ${appointment.status === 'CANCELLED' ? 'cancelled' : 'marked as a no-show'}.`);
+    }
+    // Recording the outcome is what completes an exam (there is no separate check-out),
+    // so it follows the same rule as any completion: the patient must be checked in.
+    if (!nextStatus(appointment.status, 'COMPLETE')) {
+      throw httpError(HttpStatus.CONFLICT, 'NOT_CHECKED_IN', 'The patient has not been checked in yet.');
     }
 
     return this.prisma.$transaction(async (tx) => {
       const before = await outcomeState(tx, appointmentId);
       // Conditional: if two saves race, only one moves the appointment to COMPLETED.
       const { count } = await tx.appointment.updateMany({
-        where: { id: appointmentId, status: 'BOOKED' },
-        data: { status: 'COMPLETED' },
+        where: { id: appointmentId, status: { in: statusesFor('COMPLETE') } },
+        data: { status: nextStatus('CHECKED_IN', 'COMPLETE')! },
       });
       if (count === 0) throw httpError(HttpStatus.CONFLICT, 'ALREADY_RECORDED', 'An outcome is already recorded.');
 

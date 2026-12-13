@@ -10,6 +10,7 @@ import { isOverlapViolation, isUniqueViolation } from '../prisma/db-errors.js';
 import { SchedulingError, type Reason } from '../scheduling-error.js';
 import { recordGuardrail } from '../guardrails/guardrails.js';
 import { generateReference } from './reference.js';
+import { ACTIVE, nextStatus, statusesFor } from '../appointments/status.js';
 
 export interface BookingRequest {
   typeCode: string;
@@ -141,7 +142,7 @@ export class BookingService {
       include: { appointmentType: true, allocations: { where: { active: true }, include: { resource: true } } },
     });
     if (!appointment) throw notFound();
-    if (appointment.status !== 'BOOKED' || appointment.startsAt <= now) throw notChangeable();
+    if (!nextStatus(appointment.status, 'RESCHEDULE') || appointment.startsAt <= now) throw notChangeable();
     await this.refuseTooManyChanges(patientId, now, actor);
     await this.refuseOverDailyLimit(patientId, request.start, now, appointmentId);
 
@@ -160,8 +161,9 @@ export class BookingService {
         const before = await appointmentState(tx, appointmentId);
         // Checked again inside the transaction: it may have been cancelled meanwhile.
         const { count } = await tx.appointment.updateMany({
-          where: { id: appointmentId, patientId, status: 'BOOKED', startsAt: { gt: now } },
-          data: { startsAt: slot.start, endsAt: slot.end },
+          where: { id: appointmentId, patientId, status: { in: statusesFor('RESCHEDULE') }, startsAt: { gt: now } },
+          // A confirmed visit at a new time needs confirming again: back to BOOKED.
+          data: { startsAt: slot.start, endsAt: slot.end, status: nextStatus('CONFIRMED', 'RESCHEDULE')! },
         });
         if (count === 0) throw notChangeable();
 
@@ -207,12 +209,12 @@ export class BookingService {
 
       // Conditional update: if two cancels race, only one changes the row.
       const { count } = await tx.appointment.updateMany({
-        where: { id: appointmentId, patientId, status: 'BOOKED', startsAt: { gt: now } },
-        data: { status: 'CANCELLED', cancelledAt: now },
+        where: { id: appointmentId, patientId, status: { in: statusesFor('CANCEL') }, startsAt: { gt: now } },
+        data: { status: nextStatus('BOOKED', 'CANCEL')!, cancelledAt: now },
       });
       if (count === 0) {
         throw new SchedulingError('NOT_CANCELLABLE', [
-          { code: 'NOT_CANCELLABLE', message: 'Only upcoming, booked appointments can be cancelled.' },
+          { code: 'NOT_CANCELLABLE', message: 'Only upcoming appointments that have not been checked in can be cancelled.' },
         ]);
       }
 
@@ -322,7 +324,7 @@ export class BookingService {
     const sameDay = await this.prisma.appointment.findMany({
       where: {
         patientId,
-        status: 'BOOKED',
+        status: { in: ACTIVE },
         startsAt: { gt: now, gte: day.toJSDate(), lt: day.plus({ days: 1 }).toJSDate() },
         ...(ignoreId ? { id: { not: ignoreId } } : {}),
       },

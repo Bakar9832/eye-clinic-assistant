@@ -102,14 +102,14 @@ describe('A3. the schedule', () => {
 });
 
 describe('A4. recording an outcome', () => {
-  it('is offered only on the doctor\'s own exams that have started', async () => {
+  it("is offered only on the doctor's own exams, once the patient is checked in", async () => {
     staffApi(DOCTOR, {
       'GET /staff/schedule': {
         body: {
           appointments: [
-            item({ id: 'mine', patient: { fullName: 'Mine Started' } }),
-            item({ id: 'bilal', patient: { fullName: 'Bilal Patient' }, doctor: 'Dr Bilal', examinedByMe: false }),
-            item({ id: 'future', patient: { fullName: 'Mine Later' }, start: '2099-01-01T05:00:00.000Z' }),
+            item({ id: 'mine', patient: { fullName: 'Mine Started' }, status: 'CHECKED_IN' }),
+            item({ id: 'bilal', patient: { fullName: 'Bilal Patient' }, doctor: 'Dr Bilal', examinedByMe: false, status: 'CHECKED_IN' }),
+            item({ id: 'future', patient: { fullName: 'Mine Later' }, status: 'CONFIRMED' }),
           ],
         },
       },
@@ -124,7 +124,7 @@ describe('A4. recording an outcome', () => {
   it('sends the code and the note exactly as typed', async () => {
     const note = 'Line one.\n  Line two: “no change” 👓';
     const api = staffApi(DOCTOR, {
-      'GET /staff/schedule': { body: { appointments: [item({})] } },
+      'GET /staff/schedule': { body: { appointments: [item({ status: 'CHECKED_IN' })] } },
       'POST /staff/appointments/a1/outcome': { status: 201, body: { code: 'NO_CHANGE', patientNote: note, recordedAt: '', correctedAt: null } },
     });
     renderApp('/admin');

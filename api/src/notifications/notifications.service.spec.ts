@@ -73,6 +73,22 @@ describe('appointment reminders', () => {
     expect(inbox.sent).toEqual([]);
   });
 
+  it('R2b. a confirmed visit still gets its reminder; one already checked in or missed does not', async () => {
+    // Three visits for one patient on one day: the daily limit (0 = off) isn't what's tested.
+    await prisma.clinicSetting.update({ where: { id: 1 }, data: { maxAppointmentsPerDay: 0 } });
+    const confirmed = await followUp('10:00');
+    await prisma.appointment.update({ where: { id: confirmed.id }, data: { status: 'CONFIRMED' } });
+    for (const [time, status] of [['11:00', 'CHECKED_IN'], ['12:00', 'NO_SHOW']] as const) {
+      const other = await booking.book(clinic.patients.two.id, { typeCode: 'SCAN_ONLY', start: local(MON, time) }, LONG_AGO);
+      await prisma.appointment.update({ where: { id: other.id }, data: { status } });
+    }
+
+    await notifications.runOnce(before(23));
+
+    expect(inbox.sent).toHaveLength(1);
+    expect(inbox.sent[0].text).toContain(confirmed.reference);
+  });
+
   it('R3. moved after its reminder: a new reminder for the new time', async () => {
     const appointment = await followUp('10:00');
     await notifications.runOnce(before(23));

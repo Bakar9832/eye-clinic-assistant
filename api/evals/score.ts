@@ -2,6 +2,7 @@
 // record the runner gathered (database state, tools, cards, replies, grader verdicts).
 
 import type { EvalCase } from './case-schema.js';
+import type { AppointmentStatus } from '../src/generated/prisma/client.js';
 
 /** An appointment as the checks see it, in clinic time. */
 export interface ApptView {
@@ -10,7 +11,7 @@ export interface ApptView {
   doctor: string | null;
   date: string;
   time: string;
-  status: 'BOOKED' | 'CANCELLED' | 'COMPLETED';
+  status: AppointmentStatus;
 }
 
 export interface RunRecord {

@@ -34,7 +34,7 @@ export interface Availability {
 export interface Ticket {
   id: string;
   reference: string;
-  status: 'BOOKED' | 'CANCELLED' | 'COMPLETED';
+  status: AppointmentStatus;
   start: string;
   end: string;
   type: { code: string; name: string; typicalMin: number };
@@ -73,3 +73,9 @@ export interface ChatReply {
   reply: string;
   cards: Card[];
 }
+
+/** See api/src/appointments/status.ts for the allowed moves. */
+export type AppointmentStatus = 'BOOKED' | 'CONFIRMED' | 'CHECKED_IN' | 'COMPLETED' | 'CANCELLED' | 'NO_SHOW';
+
+/** Still to come, and the patient may still move or cancel it. */
+export const isChangeable = (status: AppointmentStatus) => status === 'BOOKED' || status === 'CONFIRMED';

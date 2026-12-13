@@ -19,7 +19,6 @@ export function SchedulePage() {
   });
 
   if (!clinic) return null;
-  const now = Date.now();
 
   return (
     <div className="space-y-4">
@@ -32,7 +31,7 @@ export function SchedulePage() {
       {schedule.data?.appointments.length === 0 && <p className="rounded-xl border border-dashed border-slate-300 bg-white p-6 text-center text-ink-muted">No appointments on this day.</p>}
       <ul className="divide-y divide-line card">
         {schedule.data?.appointments.map((a) => {
-          const canRecord = allowed(staff, 'outcome.record') && a.examinedByMe && a.status === 'BOOKED' && Date.parse(a.start) <= now;
+          const canRecord = allowed(staff, 'outcome.record') && a.examinedByMe && a.status === 'CHECKED_IN';
           const canCorrect = allowed(staff, 'outcome.record') && a.examinedByMe && a.hasOutcome;
           return (
             <li key={a.id} className="space-y-2 px-4 py-3" aria-label={`${clinicTime(a.start, clinic.timezone)} ${a.patient.fullName ?? ''}`}>
@@ -41,8 +40,8 @@ export function SchedulePage() {
                 <span className="font-medium">{a.patient.fullName ?? '(no name yet)'}</span>
                 <span className="text-sm text-slate-600">{a.type.name}</span>
                 {a.doctor && <span className="text-sm text-slate-600">{a.doctor}</span>}
-                <span className={`rounded-md px-2 py-0.5 text-xs font-medium ${a.status === 'CANCELLED' ? 'bg-slate-100 text-ink-muted' : a.status === 'COMPLETED' ? 'bg-slate-100 text-ink' : 'bg-accent-soft text-accent'}`}>
-                  {a.status.toLowerCase()}
+                <span className={`rounded-md px-2 py-0.5 text-xs font-medium ${a.status === 'CANCELLED' || a.status === 'NO_SHOW' ? 'bg-slate-100 text-ink-muted' : a.status === 'COMPLETED' ? 'bg-slate-100 text-ink' : 'bg-accent-soft text-accent'}`}>
+                  {a.status.toLowerCase().replace('_', ' ')}
                 </span>
                 <span className="font-mono text-xs text-ink-muted">{a.reference}</span>
                 {a.attentionReason && (
@@ -116,7 +115,7 @@ function OutcomeEditor({ appointmentId, day, existing = false }: { appointmentId
         Outcome
         <select aria-label="Outcome" required value={shownCode} onChange={(e) => setCode(e.target.value as OutcomeCode)} className="ml-2 rounded-lg border border-line bg-white px-3 py-1.5">
           <option value="" disabled>
-            Choose…
+            Chooseâ€¦
           </option>
           {OUTCOME_CODES.map((c) => (
             <option key={c} value={c}>

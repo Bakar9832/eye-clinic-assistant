@@ -6,6 +6,7 @@ import { PrismaClient } from '../generated/prisma/client.js';
 import { httpError } from '../http/http-error.js';
 import type { StaffActor } from '../staff/staff.guard.js';
 import { appointmentTypeState, pick, staffUserState, workingHoursState } from '../audit/snapshots.js';
+import { ACTIVE } from '../appointments/status.js';
 
 export interface SettingsChange {
   name?: string;
@@ -212,7 +213,7 @@ export class AdminService {
   async bookingsOutsideHours(now: Date): Promise<AffectedBooking[]> {
     const { timezone } = await clinicSettings(this.prisma);
     const allocations = await this.prisma.resourceAllocation.findMany({
-      where: { active: true, startsAt: { gt: now }, appointment: { status: 'BOOKED' } },
+      where: { active: true, startsAt: { gt: now }, appointment: { status: { in: ACTIVE } } },
       include: {
         resource: { include: { workingHours: true } },
         appointment: { include: { patient: { select: { fullName: true } } } },

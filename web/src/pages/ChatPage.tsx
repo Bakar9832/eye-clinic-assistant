@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { api, ApiError, errorText, isConnectionProblem } from '../api/client';
 import type { Card, ChatReply, Ticket } from '../api/types';
+import { isChangeable } from '../api/types';
 import { useApp } from '../app-context';
 import { AssistantText } from '../components/AssistantText';
 import { CardView, type Offer } from '../components/cards';
@@ -313,7 +314,7 @@ function NextAppointment() {
   const appointments = useQuery({ queryKey: ['my-appointments'], queryFn: () => api<Ticket[]>('/me/appointments') });
   const now = Date.now();
   const next = appointments.data
-    ?.filter((a) => a.status === 'BOOKED' && Date.parse(a.start) > now)
+    ?.filter((a) => isChangeable(a.status) && Date.parse(a.start) > now)
     .sort((a, b) => Date.parse(a.start) - Date.parse(b.start))[0];
   return (
     <section className="card space-y-2 p-5">

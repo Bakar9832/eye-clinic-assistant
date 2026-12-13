@@ -15,6 +15,7 @@ import { OffersService } from '../offers/offers.service.js';
 import { ResultsService } from '../results/results.service.js';
 import { SchedulingError } from '../scheduling-error.js';
 import { handoffState } from '../audit/snapshots.js';
+import { CHANGEABLE } from '../appointments/status.js';
 
 /** Shown by the web page next to the agent's reply, straight from the tool. Never sent to the LLM. */
 export type Card =
@@ -470,7 +471,7 @@ export class ClinicToolsService {
           type: a.appointmentType.name,
           ...this.times(a.startsAt, timezone, who.viewerTimezone),
           doctor: doctorOf(a),
-          upcoming: a.startsAt > this.clock.now() && a.status === 'BOOKED',
+          upcoming: a.startsAt > this.clock.now() && CHANGEABLE.includes(a.status),
         })),
       },
     };

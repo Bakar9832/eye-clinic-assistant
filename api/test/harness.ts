@@ -195,6 +195,15 @@ export async function login(t: Pick<TestApp, 'browser' | 'inbox' | 'prisma'>, em
   return browser;
 }
 
+/**
+ * Reception checks the patient in (the real route), as happens before every exam: the
+ * doctor's outcome completes only a checked-in visit. The clock must be on the visit's day.
+ */
+export async function checkIn(t: Pick<TestApp, 'browser' | 'prisma'>, appointmentId: string) {
+  const desk = await staffLogin(t, 'reception@clinic.example');
+  await desk.post(`/staff/appointments/${appointmentId}/check-in`).send({}).expect(200);
+}
+
 /** Sign-up (or reset) through the emailed code; returns the set-password response. */
 export async function signUp(
   t: Pick<TestApp, 'inbox'>,

@@ -3,7 +3,7 @@
 
 import { DateTime } from 'luxon';
 import { seedClinic } from '../prisma/clinic-data.js';
-import { agentTokenFor, createTestApp, login, mcpClient, staffLogin, toolData, ZONE, type TestApp } from './harness.js';
+import { agentTokenFor, checkIn, createTestApp, login, mcpClient, staffLogin, type TestApp, toolData, ZONE } from './harness.js';
 
 let t: TestApp;
 let clinic: Awaited<ReturnType<typeof seedClinic>>;
@@ -47,6 +47,7 @@ async function recordOutcome(code: string, note = NOTE, email = DEMO) {
     .expect(201);
   t.clock.set(DateTime.fromISO(`${MON}T09:20`, { zone: ZONE }).toJSDate());
   const ayesha = await staffLogin(t, 'dr.ayesha@clinic.example');
+  await checkIn(t, booked.body.id);
   await ayesha.post(`/staff/appointments/${booked.body.id}/outcome`).send({ code, patientNote: note }).expect(201);
   return booked.body.id as string;
 }

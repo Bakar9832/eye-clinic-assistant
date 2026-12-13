@@ -2,7 +2,7 @@
 
 import { DateTime } from 'luxon';
 import { seedClinic } from '../prisma/clinic-data.js';
-import { createTestApp, login, staffLogin, ZONE, type TestApp } from './harness.js';
+import { checkIn, createTestApp, login, staffLogin, type TestApp, ZONE } from './harness.js';
 
 let t: TestApp;
 let clinic: Awaited<ReturnType<typeof seedClinic>>;
@@ -118,17 +118,24 @@ describe('recording an outcome', () => {
     t.clock.set(local('09:20'));
     const ayesha = await staffLogin(t, 'dr.ayesha@clinic.example');
 
+    await checkIn(t, id);
     const res = await ayesha.post(`/staff/appointments/${id}/outcome`).send(outcome('NEW_PRESCRIPTION')).expect(201);
     expect(res.body).toMatchObject({ code: 'NEW_PRESCRIPTION', patientNote: NOTE, correctedAt: null });
     expect((await t.prisma.appointment.findUniqueOrThrow({ where: { id } })).status).toBe('COMPLETED');
   });
 
-  it('O2. not before the appointment has started', async () => {
+  it('O2. not before the patient is checked in (that, not the clock, says the visit has begun)', async () => {
     const id = await bookFollowUp();
-    t.clock.set(local('08:59'));
+    t.clock.set(local('09:20'));
     const ayesha = await staffLogin(t, 'dr.ayesha@clinic.example');
     const res = await ayesha.post(`/staff/appointments/${id}/outcome`).send(outcome()).expect(409);
-    expect(res.body.error).toBe('TOO_EARLY');
+    expect(res.body.error).toBe('NOT_CHECKED_IN');
+    expect((await t.prisma.appointment.findUniqueOrThrow({ where: { id } })).status).toBe('BOOKED');
+
+    // Checked in early, the doctor may record before the booked start.
+    t.clock.set(local('08:50'));
+    await checkIn(t, id);
+    await ayesha.post(`/staff/appointments/${id}/outcome`).send(outcome()).expect(201);
   });
 
   it('O3. not for a cancelled appointment', async () => {
@@ -158,6 +165,7 @@ describe('recording an outcome', () => {
       .post(`/staff/appointments/${id}/outcome`)
       .send({ ...outcome(), measurements: { leftEye: '-1.25' } })
       .expect(400);
+    await checkIn(t, id);
     await ayesha.post(`/staff/appointments/${id}/outcome`).send(outcome('NO_CHANGE', 'x'.repeat(500))).expect(201);
   });
 
@@ -165,6 +173,7 @@ describe('recording an outcome', () => {
     const id = await bookFollowUp();
     t.clock.set(local('09:20'));
     const ayesha = await staffLogin(t, 'dr.ayesha@clinic.example');
+    await checkIn(t, id);
     await ayesha.post(`/staff/appointments/${id}/outcome`).send(outcome()).expect(201);
 
     const res = await ayesha.post(`/staff/appointments/${id}/outcome`).send(outcome('NEW_PRESCRIPTION')).expect(409);
@@ -175,6 +184,7 @@ describe('recording an outcome', () => {
     const id = await bookFollowUp();
     t.clock.set(local('09:20'));
     const ayesha = await staffLogin(t, 'dr.ayesha@clinic.example');
+    await checkIn(t, id);
     await ayesha.post(`/staff/appointments/${id}/outcome`).send(outcome()).expect(201);
 
     const events = await t.prisma.auditEvent.findMany({ where: { entityId: id } });
@@ -192,6 +202,7 @@ describe('correcting an outcome', () => {
     const id = await bookFollowUp();
     t.clock.set(local('09:20'));
     const ayesha = await staffLogin(t, 'dr.ayesha@clinic.example');
+    await checkIn(t, id);
     await ayesha.post(`/staff/appointments/${id}/outcome`).send(outcome()).expect(201);
     return { id, ayesha };
   }
@@ -280,6 +291,7 @@ describe('glasses ready', () => {
     const id = await bookFollowUp();
     t.clock.set(local('09:20'));
     const ayesha = await staffLogin(t, 'dr.ayesha@clinic.example');
+    await checkIn(t, id);
     await ayesha.post(`/staff/appointments/${id}/outcome`).send(outcome(code)).expect(201);
     return id;
   }

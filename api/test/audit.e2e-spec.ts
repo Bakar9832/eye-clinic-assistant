@@ -7,7 +7,7 @@
 
 import { DateTime } from 'luxon';
 import { seedClinic } from '../prisma/clinic-data.js';
-import { agentTokenFor, createTestApp, login, mcpClient, staffLogin, ZONE, type TestApp } from './harness.js';
+import { agentTokenFor, checkIn, createTestApp, login, mcpClient, staffLogin, type TestApp, ZONE } from './harness.js';
 
 let t: TestApp;
 let clinic: Awaited<ReturnType<typeof seedClinic>>;
@@ -96,10 +96,11 @@ describe('who, where from, before and after', () => {
     const second = await book('11:00');
     t.clock.set(local('11:20'));
     const ayesha = await staffLogin(t, AYESHA);
+    await checkIn(t, second.id);
     await ayesha.post(`/staff/appointments/${second.id}/outcome`).send({ code: 'NO_CHANGE', patientNote: NOTE }).expect(201);
     const recorded = (await entriesFor(second.id)).find((e) => e.action === 'OUTCOME_RECORDED')!;
     expect(recorded).toMatchObject({ actorRole: 'DOCTOR', source: 'STAFF' });
-    expect(recorded.before).toEqual({ status: 'BOOKED', outcome: null, glassesReady: false });
+    expect(recorded.before).toEqual({ status: 'CHECKED_IN', outcome: null, glassesReady: false });
     expect(recorded.after).toEqual({ status: 'COMPLETED', outcome: 'NO_CHANGE', glassesReady: false });
   });
 });
@@ -131,12 +132,13 @@ describe('nothing sensitive in the log', () => {
     const { id } = await book('09:00');
     t.clock.set(local('09:20'));
     const ayesha = await staffLogin(t, AYESHA);
+    await checkIn(t, id);
     await ayesha.post(`/staff/appointments/${id}/outcome`).send({ code: 'NEW_PRESCRIPTION', patientNote: NOTE }).expect(201);
     await ayesha.put(`/staff/appointments/${id}/outcome`).send({ code: 'NEW_PRESCRIPTION', patientNote: `${NOTE} Corrected.` }).expect(200);
     await ayesha.get(`/staff/appointments/${id}/outcome`).expect(200);
 
     const entries = await entriesFor(id);
-    expect(entries.map((e) => e.action)).toEqual(['APPOINTMENT_BOOKED', 'OUTCOME_RECORDED', 'OUTCOME_CORRECTED', 'OUTCOME_VIEWED']);
+    expect(entries.map((e) => e.action)).toEqual(['APPOINTMENT_BOOKED', 'APPOINTMENT_CHECKED_IN', 'OUTCOME_RECORDED', 'OUTCOME_CORRECTED', 'OUTCOME_VIEWED']);
     expect(text(entries)).not.toContain('left eye');
     expect(entries.find((e) => e.action === 'OUTCOME_CORRECTED')!.details).toEqual({ noteChanged: true });
   });
