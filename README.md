@@ -195,7 +195,7 @@ The seed (synthetic people only) creates one account per role, all using the pas
 | Doctor | `dr.ayesha@clinic.example` |
 | Admin | `admin@clinic.example` |
 
-It also fills **today** with a realistic day, written through the real booking, status and outcome code, so the audit log shows it too. Earlier visits are completed with a result (or a no-show with its Handoffs task), one patient is checked in and waiting for Dr Ayesha, later ones are booked or confirmed, and one patient is booked twice tomorrow, ready to merge.
+It also fills **today** (on a weekday, when the doctors work) with a realistic day, written through the real booking, status and outcome code, so the audit log shows it too. Earlier visits are completed with a result (or a no-show with its Handoffs task), one patient is checked in and waiting for Dr Ayesha, and later ones are booked or confirmed. One patient is booked twice on the next weekday, ready to merge. The day is relative to when you seed, so seed again for a fresh one.
 
 Then start each part in its own terminal:
 

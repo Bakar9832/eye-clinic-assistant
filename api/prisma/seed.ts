@@ -159,9 +159,11 @@ async function main() {
   }
   console.log(`Seeded clinic (timezone ${clinicTimezone}), plus a third doctor and ${booked} bookings for other patients.`);
   console.log(
-    `Today: ${day.visits} visits; ${day.waiting} is checked in for Dr Ayesha, ${day.toCheckIn} still to check in` +
-      `${day.mergePair ? '; Saad Qureshi is booked twice tomorrow (to merge)' : ''}.`,
+    day.open
+      ? `Today: ${day.visits} visits; ${day.waiting} is checked in for Dr Ayesha, ${day.toCheckIn} still to check in.`
+      : 'Today: the clinic is closed (weekend), so no visits today. Seed again on a weekday for a full day.',
   );
+  if (day.mergePair) console.log(`Saad Qureshi is booked twice on ${day.mergePair}, ready to merge.`);
   console.log('Accounts (one per role): demo.patient@example.com, reception@clinic.example, dr.ayesha@clinic.example, admin@clinic.example.');
 }
 

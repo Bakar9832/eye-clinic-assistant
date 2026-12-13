@@ -180,6 +180,11 @@ test.describe('the chat (scripted agent, real tools)', () => {
 
 test.describe("the clinic's day (seeded: today's visits in every status)", () => {
   test('E17. reception checks a patient in; the doctor records the outcome, which completes the visit', async ({ page, browser }) => {
+    // The doctors work Monday to Friday, so on a weekend the seed has no day to fill.
+    const { timezone } = (await (await page.request.get('/clinic')).json()) as { timezone: string };
+    const weekday = new Intl.DateTimeFormat('en-GB', { timeZone: timezone, weekday: 'short' }).format(new Date());
+    test.skip(weekday === 'Sat' || weekday === 'Sun', 'The clinic is closed today, so there is no seeded day to check in.');
+
     await staffLogIn(page, 'reception@clinic.example');
     await expect(page.getByLabel('Day summary')).toBeVisible();
     // The seed always leaves one of Dr Ayesha's patients still to check in.
