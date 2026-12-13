@@ -6,7 +6,8 @@ import { BookingService } from '../booking/booking.service.js';
 import { Clock } from '../clock.js';
 import { PrismaClient } from '../generated/prisma/client.js';
 import { httpError } from '../http/http-error.js';
-import { CurrentStaff, Roles, StaffGuard, type StaffActor } from './staff.guard.js';
+import { Requires } from '../auth/permissions.js';
+import { CurrentStaff, StaffGuard, type StaffActor } from './staff.guard.js';
 
 class OverrideDto {
   /** Why the soft rules are being bent. Kept in the audit log. */
@@ -32,7 +33,6 @@ class StaffBookDto extends BookDto {
 /** Reception and admins booking on a patient's behalf (phone calls, the front desk). */
 @Controller('staff')
 @UseGuards(StaffGuard)
-@Roles(['RECEPTION', 'ADMIN'])
 export class StaffBookingsController {
   constructor(
     private readonly prisma: PrismaClient,
@@ -42,6 +42,7 @@ export class StaffBookingsController {
 
   /** Find a patient by name or email. Enough to identify them; no date of birth. */
   @Get('patients')
+  @Requires('patient.search')
   async findPatients(@Query('query') query?: string) {
     const q = query?.trim() ?? '';
     if (q.length < 2) throw httpError(HttpStatus.BAD_REQUEST, 'INVALID_INPUT', 'Search for at least 2 characters.');
@@ -57,6 +58,7 @@ export class StaffBookingsController {
   }
 
   @Post('appointments')
+  @Requires('appointment.book_for_patient')
   @HttpCode(HttpStatus.CREATED)
   async book(@CurrentStaff() staff: StaffActor, @Body() body: StaffBookDto) {
     const appointment = await this.booking.bookByStaff(

@@ -2,13 +2,20 @@ import { useQuery } from '@tanstack/react-query';
 import { DateTime } from 'luxon';
 import { api, ApiError } from '../api/client';
 
-export type StaffRole = 'DOCTOR' | 'RECEPTION' | 'ADMIN';
+export type StaffRole = 'DOCTOR' | 'STAFF' | 'ADMIN';
 
 export interface StaffMe {
   id: string;
   email: string;
   displayName: string;
   role: StaffRole;
+  /** From the server's one permission map (api/src/auth/permissions.ts). The app only hides with it. */
+  permissions: string[];
+}
+
+/** May this staff member do it? For hiding buttons and sections only: the API checks again. */
+export function allowed(staff: StaffMe | null | undefined, ...anyOf: string[]): boolean {
+  return !!staff && anyOf.some((p) => staff.permissions.includes(p));
 }
 
 export interface ScheduleItem {

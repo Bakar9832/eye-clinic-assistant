@@ -2,7 +2,8 @@ import { UseGuards } from '@nestjs/common';
 import { Args, Context, ID, Mutation, Parent, Query, ResolveField, Resolver } from '@nestjs/graphql';
 import { BookingService } from '../booking/booking.service.js';
 import { Clock } from '../clock.js';
-import { CurrentStaff, Roles, StaffGuard, type StaffActor } from '../staff/staff.guard.js';
+import { Requires } from '../auth/permissions.js';
+import { CurrentStaff, scheduleScope, StaffGuard, type StaffActor } from '../staff/staff.guard.js';
 import { loadersOf, type Loaders } from './loaders.js';
 import { notFound, StaffDashboardService } from './staff-dashboard.service.js';
 import { Appointment, Doctor, Patient } from './types.js';
@@ -12,19 +13,21 @@ const DATE = { description: 'A clinic-local day, e.g. 2030-01-07.' };
 /** One request's GraphQL context (see graphql.config.ts); the loaders are added on first use. */
 type GqlContext = { loaders?: Loaders };
 
+// A doctor reaches these too, but only their own schedule: see scheduleScope.
 @Resolver(() => Doctor)
 @UseGuards(StaffGuard)
+@Requires('schedule.view_all', 'schedule.view_own')
 export class DoctorResolver {
   constructor(private readonly dashboard: StaffDashboardService) {}
 
   @Query(() => [Doctor])
-  doctors() {
-    return this.dashboard.doctors();
+  doctors(@CurrentStaff() staff: StaffActor) {
+    return this.dashboard.doctors(scheduleScope(staff));
   }
 
   @Query(() => Doctor)
-  doctor(@Args('id', { type: () => ID }) id: string) {
-    return this.dashboard.doctor(id);
+  doctor(@Args('id', { type: () => ID }) id: string, @CurrentStaff() staff: StaffActor) {
+    return this.dashboard.doctor(id, scheduleScope(staff));
   }
 
   @ResolveField(() => [Appointment], { description: "This doctor's appointments on one day." })
@@ -35,6 +38,7 @@ export class DoctorResolver {
 
 @Resolver(() => Appointment)
 @UseGuards(StaffGuard)
+@Requires('schedule.view_all', 'schedule.view_own')
 export class AppointmentResolver {
   constructor(
     private readonly dashboard: StaffDashboardService,
@@ -42,9 +46,9 @@ export class AppointmentResolver {
     private readonly clock: Clock,
   ) {}
 
-  @Query(() => [Appointment], { description: 'Every appointment on one day, any status.' })
-  appointments(@Args('date', DATE) date: string) {
-    return this.dashboard.appointmentsOn(date);
+  @Query(() => [Appointment], { description: "Every appointment on one day, any status (a doctor: only their own exams)." })
+  appointments(@Args('date', DATE) date: string, @CurrentStaff() staff: StaffActor) {
+    return this.dashboard.appointmentsOn(date, scheduleScope(staff) ?? undefined);
   }
 
   @ResolveField(() => Doctor, { nullable: true, description: 'Empty for a visit without an exam, e.g. a scan.' })
@@ -65,7 +69,7 @@ export class AppointmentResolver {
    * staff member as the one who did it.
    */
   @Mutation(() => Appointment)
-  @Roles(['RECEPTION', 'ADMIN'])
+  @Requires('appointment.change_any')
   async cancelAppointment(@Args('id', { type: () => ID }) id: string, @CurrentStaff() staff: StaffActor) {
     const { patientId } = await this.dashboard.appointment(id);
     await this.booking.cancel(patientId, id, this.clock.now(), staff);

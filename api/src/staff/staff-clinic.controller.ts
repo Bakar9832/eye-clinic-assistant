@@ -6,7 +6,8 @@ import { Clock } from '../clock.js';
 import { GuardrailKind, OutcomeCode, PrismaClient } from '../generated/prisma/client.js';
 import { httpError } from '../http/http-error.js';
 import { OutcomesService } from '../outcomes/outcomes.service.js';
-import { CurrentStaff, Roles, StaffGuard, type StaffActor } from './staff.guard.js';
+import { Requires } from '../auth/permissions.js';
+import { CurrentStaff, scheduleScope, StaffGuard, type StaffActor } from './staff.guard.js';
 
 class OutcomeDto {
   @IsIn(Object.values(OutcomeCode), { message: `code must be one of ${Object.values(OutcomeCode).join(', ')}` })
@@ -28,8 +29,12 @@ export class StaffClinicController {
     private readonly clock: Clock,
   ) {}
 
-  /** Every appointment on a clinic-local day. Patient names only: no emails, no dates of birth. */
+  /**
+   * Every appointment on a clinic-local day; a doctor sees only their own exams.
+   * Patient names only: no emails, no dates of birth.
+   */
   @Get('schedule')
+  @Requires('schedule.view_all', 'schedule.view_own')
   async schedule(@CurrentStaff() staff: StaffActor, @Query('day') day?: string) {
     const { timezone } = await clinicSettings(this.prisma);
     const start = DateTime.fromISO(day ?? '', { zone: timezone });
@@ -37,8 +42,12 @@ export class StaffClinicController {
       throw httpError(HttpStatus.BAD_REQUEST, 'INVALID_DAY', 'Use a date like 2030-01-07.');
     }
 
-    const appointments = await this.prisma.appointment.findMany({
-      where: { startsAt: { gte: start.toJSDate(), lt: start.plus({ days: 1 }).toJSDate() } },
+    const doctorId = scheduleScope(staff);
+    const rows = await this.prisma.appointment.findMany({
+      where: {
+        startsAt: { gte: start.toJSDate(), lt: start.plus({ days: 1 }).toJSDate() },
+        ...(doctorId ? { allocations: { some: { resourceId: doctorId } } } : {}),
+      },
       orderBy: { startsAt: 'asc' },
       include: {
         patient: { select: { fullName: true } },
@@ -47,6 +56,9 @@ export class StaffClinicController {
         outcome: { select: { id: true } },
       },
     });
+
+    // Their current exams only, not another step they happen to share a resource with.
+    const appointments = doctorId ? rows.filter((a) => examOf(a)?.id === doctorId) : rows;
 
     return {
       day,
@@ -71,6 +83,7 @@ export class StaffClinicController {
 
   /** What needs a person: urgent alerts first, then callbacks and handoffs, newest first. Open ones by default. */
   @Get('handoffs')
+  @Requires('task.manage')
   async handoffs(@Query('status') status?: string) {
     const requests = await this.prisma.handoffRequest.findMany({
       where: { status: status === 'CLOSED' ? 'CLOSED' : 'OPEN' },
@@ -98,6 +111,7 @@ export class StaffClinicController {
    * staff can spot a pattern. Names and emails only; nothing clinical.
    */
   @Get('guardrails')
+  @Requires('guardrails.view')
   async guardrails(@Query('kind') kind?: string) {
     const kinds = Object.values(GuardrailKind) as string[];
     const events = await this.prisma.guardrailEvent.findMany({
@@ -127,6 +141,7 @@ export class StaffClinicController {
   }
 
   @Post('handoffs/:id/close')
+  @Requires('task.manage')
   @HttpCode(HttpStatus.OK)
   async closeHandoff(@Param('id') id: string) {
     const { count } = /^[0-9a-f-]{36}$/i.test(id)
@@ -138,6 +153,7 @@ export class StaffClinicController {
 
   /** New-prescription results still waiting for glasses. Names only, nothing clinical beyond "new glasses". */
   @Get('glasses')
+  @Requires('glasses.manage')
   async glassesWaiting() {
     const waiting = await this.outcomes.waitingForGlasses();
     return waiting.map((o) => ({
@@ -151,6 +167,7 @@ export class StaffClinicController {
 
   /** Any staff role: reception usually unpacks the glasses. */
   @Post('appointments/:id/glasses-ready')
+  @Requires('glasses.manage')
   @HttpCode(HttpStatus.OK)
   async glassesReady(@CurrentStaff() staff: StaffActor, @Param('id') id: string) {
     const outcome = await this.outcomes.markGlassesReady(staff, id, this.clock.now());
@@ -159,7 +176,7 @@ export class StaffClinicController {
 
   /** A doctor reads the outcome of their own exam, to correct it. */
   @Get('appointments/:id/outcome')
-  @Roles(['DOCTOR'])
+  @Requires('outcome.record')
   async read(@CurrentStaff() doctor: StaffActor, @Param('id') id: string) {
     const { outcome, editableUntil } = await this.outcomes.forCorrection(doctor, id);
     return {
@@ -170,14 +187,14 @@ export class StaffClinicController {
   }
 
   @Post('appointments/:id/outcome')
-  @Roles(['DOCTOR'])
+  @Requires('outcome.record')
   @HttpCode(HttpStatus.CREATED)
   async record(@CurrentStaff() doctor: StaffActor, @Param('id') id: string, @Body() body: OutcomeDto) {
     return toView(await this.outcomes.record(doctor, id, body, this.clock.now()));
   }
 
   @Put('appointments/:id/outcome')
-  @Roles(['DOCTOR'])
+  @Requires('outcome.record')
   async correct(@CurrentStaff() doctor: StaffActor, @Param('id') id: string, @Body() body: OutcomeDto) {
     return toView(await this.outcomes.correct(doctor, id, body, this.clock.now()));
   }

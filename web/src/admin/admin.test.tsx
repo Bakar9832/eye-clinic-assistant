@@ -4,9 +4,21 @@ import { mockApi, renderApp } from '../test/render';
 import type { GuardrailEvent } from './GuardrailsPage';
 import type { ScheduleItem, StaffMe } from './staff-api';
 
-const DOCTOR: StaffMe = { id: 's-ayesha', email: 'dr.ayesha@clinic.example', displayName: 'Dr Ayesha', role: 'DOCTOR' };
-const RECEPTION: StaffMe = { id: 's-desk', email: 'reception@clinic.example', displayName: 'Reception', role: 'RECEPTION' };
-const ADMIN: StaffMe = { id: 's-admin', email: 'admin@clinic.example', displayName: 'Clinic Admin', role: 'ADMIN' };
+// The permission lists as GET /staff/me returns them (api/src/auth/permissions.ts).
+const STAFF_PERMISSIONS = [
+  'account.self', 'patient.search', 'patient.create', 'appointment.book_for_patient', 'appointment.change_any',
+  'appointment.assign_doctor', 'appointment.merge', 'appointment.confirm', 'appointment.checkin', 'appointment.checkout',
+  'appointment.no_show', 'task.manage', 'guardrails.view', 'glasses.manage', 'patient.view_profile', 'schedule.view_all',
+];
+const DOCTOR: StaffMe = {
+  id: 's-ayesha', email: 'dr.ayesha@clinic.example', displayName: 'Dr Ayesha', role: 'DOCTOR',
+  permissions: ['account.self', 'patient.view_profile', 'schedule.view_own', 'outcome.record'],
+};
+const RECEPTION: StaffMe = { id: 's-desk', email: 'reception@clinic.example', displayName: 'Reception', role: 'STAFF', permissions: STAFF_PERMISSIONS };
+const ADMIN: StaffMe = {
+  id: 's-admin', email: 'admin@clinic.example', displayName: 'Clinic Admin', role: 'ADMIN',
+  permissions: [...STAFF_PERMISSIONS, 'staff.manage', 'schedule.manage', 'settings.manage', 'auditlog.view'],
+};
 
 const item = (over: Partial<ScheduleItem>): ScheduleItem => ({
   id: 'a1',
@@ -49,7 +61,7 @@ describe('A1. staff login', () => {
 
 describe('A2. what each role sees', () => {
   it.each([
-    [DOCTOR, ['Schedule', 'Handoffs', 'Guardrails', 'Glasses']],
+    [DOCTOR, ['Schedule']],
     [RECEPTION, ['Schedule', 'Handoffs', 'Guardrails', 'Glasses', 'New booking']],
     [ADMIN, ['Schedule', 'Handoffs', 'Guardrails', 'Glasses', 'New booking', 'Settings']],
   ])('%s', async (me, links) => {
@@ -57,6 +69,12 @@ describe('A2. what each role sees', () => {
     renderApp('/admin');
     await screen.findByRole('heading', { name: 'Schedule' });
     expect(navLinks()).toEqual(links);
+  });
+
+  it('a doctor opening the handoffs address directly is turned away', async () => {
+    staffApi(DOCTOR);
+    renderApp('/admin/handoffs');
+    expect(await screen.findByText('This section is not available for your role.')).toBeInTheDocument();
   });
 
   it('reception opening the settings address directly is turned away', async () => {
@@ -401,7 +419,7 @@ describe('A9. staff accounts', () => {
       'GET /staff/resources': { body: [] },
       'GET /staff/users': {
         body: [
-          { id: 's-desk', email: RECEPTION.email, displayName: 'Reception', role: 'RECEPTION', active: true },
+          { id: 's-desk', email: RECEPTION.email, displayName: 'Reception', role: 'STAFF', active: true },
           { id: 's-admin', email: ADMIN.email, displayName: 'Clinic Admin', role: 'ADMIN', active: true },
         ],
       },

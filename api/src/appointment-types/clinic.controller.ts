@@ -1,8 +1,11 @@
 import { Controller, Get } from '@nestjs/common';
 import { clinicSettings } from '../clinic-settings.js';
 import { PrismaClient } from '../generated/prisma/client.js';
+import { Public } from '../auth/permissions.js';
 
 /** Public: what the web page needs before it can show any time or doctor. */
+// Open to anyone: no session, so no permission to check.
+@Public()
 @Controller('clinic')
 export class ClinicController {
   constructor(private readonly prisma: PrismaClient) {}

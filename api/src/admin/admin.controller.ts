@@ -21,7 +21,8 @@ import { Clock } from '../clock.js';
 import { PrismaClient } from '../generated/prisma/client.js';
 import { httpError } from '../http/http-error.js';
 import { IsTimezone } from '../http/is-timezone.js';
-import { CurrentStaff, Roles, StaffGuard, type StaffActor } from '../staff/staff.guard.js';
+import { Requires } from '../auth/permissions.js';
+import { CurrentStaff, StaffGuard, type StaffActor } from '../staff/staff.guard.js';
 import { AdminService } from './admin.service.js';
 
 class SettingsDto {
@@ -97,6 +98,7 @@ export class AdminController {
   ) {}
 
   @Get('resources')
+  @Requires('schedule.manage')
   async resources() {
     const resources = await this.prisma.resource.findMany({
       include: { workingHours: { orderBy: [{ weekday: 'asc' }, { startMin: 'asc' }] } },
@@ -114,7 +116,7 @@ export class AdminController {
   }
 
   @Get('settings')
-  @Roles(['ADMIN'])
+  @Requires('settings.manage')
   async settings() {
     const s = await clinicSettings(this.prisma);
     return {
@@ -132,13 +134,13 @@ export class AdminController {
   }
 
   @Patch('settings')
-  @Roles(['ADMIN'])
+  @Requires('settings.manage')
   updateSettings(@CurrentStaff() admin: StaffActor, @Body() body: SettingsDto) {
     return this.admin.updateSettings(admin, body, this.clock.now());
   }
 
   @Patch('appointment-types/:code')
-  @Roles(['ADMIN'])
+  @Requires('settings.manage')
   async updateType(@CurrentStaff() admin: StaffActor, @Param('code') code: string, @Body() body: TypeDto) {
     const type = await this.admin.updateType(admin, code, body);
     return {
@@ -156,7 +158,7 @@ export class AdminController {
   }
 
   @Put('resources/:id/working-hours')
-  @Roles(['ADMIN'])
+  @Requires('schedule.manage')
   async replaceWorkingHours(@CurrentStaff() admin: StaffActor, @Param('id') id: string, @Body() body: WorkingHoursDto) {
     if (!/^[0-9a-f-]{36}$/i.test(id)) throw httpError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Resource not found.');
     const windows = body.windows.map((w) => ({ weekday: w.weekday, startMin: toMinutes(w.start), endMin: toMinutes(w.end) }));
@@ -167,7 +169,7 @@ export class AdminController {
   }
 
   @Post('resources/:id/time-off')
-  @Roles(['ADMIN'])
+  @Requires('schedule.manage')
   @HttpCode(HttpStatus.CREATED)
   async addTimeOff(@CurrentStaff() admin: StaffActor, @Param('id') id: string, @Body() body: TimeOffDto) {
     if (!/^[0-9a-f-]{36}$/i.test(id)) throw httpError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Resource not found.');
@@ -177,14 +179,14 @@ export class AdminController {
 
   /** Staff accounts, for switching them on and off. */
   @Get('users')
-  @Roles(['ADMIN'])
+  @Requires('staff.manage')
   async staffUsers() {
     const users = await this.prisma.staffUser.findMany({ orderBy: [{ role: 'asc' }, { displayName: 'asc' }] });
     return users.map((u) => ({ id: u.id, email: u.email, displayName: u.displayName, role: u.role, active: u.active }));
   }
 
   @Patch('users/:id')
-  @Roles(['ADMIN'])
+  @Requires('staff.manage')
   async updateStaffUser(@CurrentStaff() admin: StaffActor, @Param('id') id: string, @Body() body: StaffUserDto) {
     if (!/^[0-9a-f-]{36}$/i.test(id)) throw httpError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Staff member not found.');
     const user = await this.admin.setStaffActive(admin, id, body.active);

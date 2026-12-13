@@ -4,6 +4,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import type { Request, Response } from 'express';
 import { AgentTokenService } from '../agent/agent-token.service.js';
 import { ClinicToolsService, TOOL_DESCRIPTIONS, TOOL_INPUTS, type ToolName } from './clinic-tools.service.js';
+import { Public } from '../auth/permissions.js';
 
 const READ_ONLY: ToolName[] = ['list_appointment_types', 'check_availability', 'propose_booking', 'get_my_appointments', 'get_my_outcome'];
 
@@ -12,6 +13,8 @@ const READ_ONLY: ToolName[] = ['list_appointment_types', 'check_availability', '
  * checked here (the agent can't vouch for itself), and gets a fresh server whose tools
  * are bound to that token's patient. Nothing is shared between requests or patients.
  */
+// Open to anyone: no session, so no permission to check.
+@Public()
 @Controller('mcp')
 export class McpController {
   constructor(

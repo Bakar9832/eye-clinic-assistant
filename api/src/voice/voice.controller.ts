@@ -23,6 +23,7 @@ import { CurrentPatient, SessionGuard, type PatientActor } from '../auth/session
 import { httpError } from '../http/http-error.js';
 import { ALLOWED_MIME_TYPES, audioDurationSeconds, baseMimeType, MIME_TYPE_OF, sniffAudioFormat } from './audio-format.js';
 import { SpeechToTextError, SpeechToTextProvider } from './speech-to-text.js';
+import { Requires } from '../auth/permissions.js';
 
 /** Groq's limit for a direct upload. A 60-second browser recording is well under 1 MB. */
 export const MAX_AUDIO_BYTES = 25 * 1024 * 1024;
@@ -91,6 +92,7 @@ export class VoiceController {
   // Guards run before interceptors: a visitor who isn't logged in, or is over the limit,
   // is refused before the upload is read.
   @UseGuards(SessionGuard, PatientThrottlerGuard)
+  @Requires('voice.transcribe')
   @UseInterceptors(FileInterceptor('file', { storage: memoryStorage(), limits: { fileSize: MAX_AUDIO_BYTES, files: 1, fields: 0 } }))
   @UseFilters(VoiceUploadFilter)
   async transcribe(@UploadedFile() file: Express.Multer.File | undefined, @CurrentPatient() _me: PatientActor) {

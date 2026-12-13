@@ -4,7 +4,7 @@ import { useState, type FormEvent } from 'react';
 import { api, errorText } from '../api/client';
 import { useApp } from '../app-context';
 import { todayIn } from '../time/zones';
-import { clinicTime, OUTCOME_CODES, OUTCOME_LABELS, useStaffMe, type OutcomeCode, type OutcomeView, type ScheduleItem } from './staff-api';
+import { allowed, clinicTime, OUTCOME_CODES, OUTCOME_LABELS, useStaffMe, type OutcomeCode, type OutcomeView, type ScheduleItem } from './staff-api';
 
 const NOTE_LIMIT = 500;
 
@@ -32,8 +32,8 @@ export function SchedulePage() {
       {schedule.data?.appointments.length === 0 && <p className="rounded-xl border border-dashed border-slate-300 bg-white p-6 text-center text-ink-muted">No appointments on this day.</p>}
       <ul className="divide-y divide-line card">
         {schedule.data?.appointments.map((a) => {
-          const canRecord = staff?.role === 'DOCTOR' && a.examinedByMe && a.status === 'BOOKED' && Date.parse(a.start) <= now;
-          const canCorrect = staff?.role === 'DOCTOR' && a.examinedByMe && a.hasOutcome;
+          const canRecord = allowed(staff, 'outcome.record') && a.examinedByMe && a.status === 'BOOKED' && Date.parse(a.start) <= now;
+          const canCorrect = allowed(staff, 'outcome.record') && a.examinedByMe && a.hasOutcome;
           return (
             <li key={a.id} className="space-y-2 px-4 py-3" aria-label={`${clinicTime(a.start, clinic.timezone)} ${a.patient.fullName ?? ''}`}>
               <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">

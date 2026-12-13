@@ -7,6 +7,7 @@ import { PrismaClient } from '../generated/prisma/client.js';
 import { httpError } from '../http/http-error.js';
 import { IsTimezone } from '../http/is-timezone.js';
 import { parseDateOfBirth } from './date-of-birth.js';
+import { Requires } from '../auth/permissions.js';
 
 class UpdateProfileDto {
   @IsOptional()
@@ -36,11 +37,13 @@ export class MeController {
   ) {}
 
   @Get()
+  @Requires('account.self')
   async profile(@CurrentPatient() me: PatientActor) {
     return toProfile(await this.prisma.patient.findUniqueOrThrow({ where: { id: me.id } }));
   }
 
   @Patch()
+  @Requires('account.self')
   async update(@CurrentPatient() me: PatientActor, @Body() body: UpdateProfileDto) {
     const patient = await this.prisma.patient.findUniqueOrThrow({ where: { id: me.id } });
 

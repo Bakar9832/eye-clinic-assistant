@@ -5,6 +5,7 @@ import { BookingService } from '../booking/booking.service.js';
 import { Clock } from '../clock.js';
 import { PrismaClient } from '../generated/prisma/client.js';
 import { doctorOf } from '../mcp/clinic-tools.service.js';
+import { Requires } from '../auth/permissions.js';
 
 /**
  * The logged-in patient's appointments. No route takes a patient id: it always comes
@@ -20,6 +21,7 @@ export class MyAppointmentsController {
   ) {}
 
   @Get()
+  @Requires('appointment.view_own')
   async list(@CurrentPatient() me: PatientActor) {
     const appointments = await this.prisma.appointment.findMany({
       where: { patientId: me.id },
@@ -30,6 +32,7 @@ export class MyAppointmentsController {
   }
 
   @Post()
+  @Requires('appointment.book_own')
   @HttpCode(HttpStatus.CREATED)
   async book(@CurrentPatient() me: PatientActor, @Body() body: BookDto) {
     const appointment = await this.booking.book(
@@ -42,6 +45,7 @@ export class MyAppointmentsController {
   }
 
   @Post(':id/reschedule')
+  @Requires('appointment.change_own')
   @HttpCode(HttpStatus.OK)
   async reschedule(@CurrentPatient() me: PatientActor, @Param('id') id: string, @Body() body: SlotDto) {
     const appointment = await this.booking.reschedule(
@@ -55,6 +59,7 @@ export class MyAppointmentsController {
   }
 
   @Delete(':id')
+  @Requires('appointment.change_own')
   async cancel(@CurrentPatient() me: PatientActor, @Param('id') id: string) {
     const appointment = await this.booking.cancel(me.id, id, this.clock.now(), me);
     return this.ticket(appointment.id);

@@ -91,19 +91,17 @@ describe('the schedule', () => {
     expect(body).not.toContain('1990-01-15');
   });
 
-  it("marks a doctor's own exams, so the page only offers outcomes there", async () => {
+  it("a doctor sees only their own exams; reception sees every doctor's", async () => {
     await bookFollowUp('ayesha', '09:00');
     await bookFollowUp('bilal', '12:00', 'test.two@example.com');
 
     const ayesha = await staffLogin(t, 'dr.ayesha@clinic.example');
     const mine = (await ayesha.get('/staff/schedule').query({ day: DAY }).expect(200)).body.appointments;
-    expect(mine.map((a: { doctor: string; examinedByMe: boolean }) => [a.doctor, a.examinedByMe])).toEqual([
-      ['Dr Ayesha', true],
-      ['Dr Bilal', false],
-    ]);
+    expect(mine.map((a: { doctor: string; examinedByMe: boolean }) => [a.doctor, a.examinedByMe])).toEqual([['Dr Ayesha', true]]);
 
     const reception = await staffLogin(t, 'reception@clinic.example');
     const theirs = (await reception.get('/staff/schedule').query({ day: DAY }).expect(200)).body.appointments;
+    expect(theirs.map((a: { doctor: string }) => a.doctor)).toEqual(['Dr Ayesha', 'Dr Bilal']);
     expect(theirs.every((a: { examinedByMe: boolean }) => a.examinedByMe === false)).toBe(true);
   });
 

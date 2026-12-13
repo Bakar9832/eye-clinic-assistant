@@ -35,15 +35,17 @@ async function booking(typeCode = 'FOLLOW_UP', time = '09:00') {
 }
 
 describe('who may edit', () => {
-  it('only admins can change things; every staff role can read the resources', async () => {
+  it('only admins can change things or read the staff rotas', async () => {
     const reception = await staffLogin(t, 'reception@clinic.example');
     const doctor = await staffLogin(t, 'dr.ayesha@clinic.example');
     for (const staff of [reception, doctor]) {
       await staff.patch('/staff/settings').send({ name: 'X' }).expect(403);
       await staff.patch('/staff/appointment-types/FOLLOW_UP').send({ typicalMin: 12 }).expect(403);
+      // The rotas are what the admin's settings page edits (schedule.manage).
+      await staff.get('/staff/resources').expect(403);
     }
 
-    const res = await reception.get('/staff/resources').expect(200);
+    const res = await (await admin()).get('/staff/resources').expect(200);
     expect(res.body.find((r: { displayName: string }) => r.displayName === 'Dr Ayesha').workingHours).toContainEqual({
       weekday: 1,
       start: '09:00',
@@ -218,7 +220,7 @@ describe('E6. staff accounts', () => {
     expect(res.body.map((u: { email: string; role: string; active: boolean }) => [u.email, u.role, u.active])).toEqual([
       ['dr.ayesha@clinic.example', 'DOCTOR', true],
       ['dr.bilal@clinic.example', 'DOCTOR', true],
-      ['reception@clinic.example', 'RECEPTION', true],
+      ['reception@clinic.example', 'STAFF', true],
       ['admin@clinic.example', 'ADMIN', true],
     ]);
     await (await staffLogin(t, 'reception@clinic.example')).get('/staff/users').expect(403);

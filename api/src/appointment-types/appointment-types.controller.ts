@@ -1,7 +1,10 @@
 import { Controller, Get } from '@nestjs/common';
 import { PrismaClient } from '../generated/prisma/client.js';
+import { Public } from '../auth/permissions.js';
 
 /** Public: what can be booked, how long it takes and how to prepare. */
+// Open to anyone: no session, so no permission to check.
+@Public()
 @Controller('appointment-types')
 export class AppointmentTypesController {
   constructor(private readonly prisma: PrismaClient) {}

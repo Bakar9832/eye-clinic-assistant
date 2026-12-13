@@ -59,7 +59,14 @@ describe('staff login', () => {
     expect(cookie).toMatch(/Path=\/staff/);
 
     const me = await browser.get('/staff/me').expect(200);
-    expect(me.body).toEqual({ id: clinic.staff.drAyesha.id, email: DR_AYESHA, displayName: 'Dr Ayesha', role: 'DOCTOR' });
+    // permissions: what the staff app may show; the server checks each one again.
+    expect(me.body).toEqual({
+      id: clinic.staff.drAyesha.id,
+      email: DR_AYESHA,
+      displayName: 'Dr Ayesha',
+      role: 'DOCTOR',
+      permissions: ['account.self', 'patient.view_profile', 'schedule.view_own', 'outcome.record'],
+    });
   });
 
   it("a patient's password does not open the staff door, and the other way round", async () => {

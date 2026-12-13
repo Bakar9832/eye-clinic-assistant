@@ -92,7 +92,7 @@ model Resource {
 
 enum StaffRole {
   DOCTOR
-  RECEPTION
+  STAFF
   ADMIN
 }
 

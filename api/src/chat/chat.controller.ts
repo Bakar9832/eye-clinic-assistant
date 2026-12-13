@@ -22,6 +22,7 @@ import { flagIfUrgentConversation, screenMessage } from '../guardrails/urgent.js
 import { AgentClient } from './agent-client.js';
 import { redactDateOfBirth } from './redact.js';
 import { ClientIp } from '../http/client-ip.js';
+import { Public, Requires } from '../auth/permissions.js';
 
 const CHAT_LIMIT = { messages: 20, windowMinutes: 10 };
 const MAX_MESSAGE_CHARS = 1000;
@@ -72,6 +73,7 @@ export class ChatController {
   ) {}
 
   @Post()
+  @Public()
   @HttpCode(HttpStatus.OK)
   async send(@Body() body: ChatDto, @Req() req: Request, @Res({ passthrough: true }) res: Response, @ClientIp() ip: string) {
     const owner = await this.owner(req, res);
@@ -176,6 +178,7 @@ export class ChatController {
   @Post(':id/book')
   @HttpCode(HttpStatus.OK)
   @UseGuards(SessionGuard)
+  @Requires('appointment.book_own')
   async confirm(@Param('id') id: string, @Body() body: BookDto, @CurrentPatient() me: PatientActor) {
     const conversation = CONVERSATION_ID.test(id) ? await this.prisma.conversation.findFirst({ where: { id, patientId: me.id } }) : null;
     if (!conversation) throw httpError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Conversation not found.');
@@ -213,6 +216,7 @@ export class ChatController {
   @Post(':id/callback')
   @HttpCode(HttpStatus.OK)
   @UseGuards(SessionGuard)
+  @Requires('callback.request_own')
   async callback(@Param('id') id: string, @CurrentPatient() me: PatientActor) {
     const conversation = CONVERSATION_ID.test(id) ? await this.prisma.conversation.findFirst({ where: { id, patientId: me.id } }) : null;
     if (!conversation) throw httpError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Conversation not found.');
@@ -268,6 +272,7 @@ export class ChatController {
   }
 
   @Get(':id')
+  @Public()
   async history(@Param('id') id: string, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const owner = await this.owner(req, res);
     const conversation = CONVERSATION_ID.test(id)

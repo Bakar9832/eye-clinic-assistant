@@ -2,6 +2,7 @@ import { Controller, Get, Header, Req } from '@nestjs/common';
 import type { Request } from 'express';
 import { AgentClient } from '../chat/agent-client.js';
 import { PROXY_SECRET_HEADER, VISITOR_IP_HEADER, verifiedIp } from '../http/client-ip.js';
+import { Public } from '../auth/permissions.js';
 
 /**
  * Keep-warm: one cheap URL that an external pinger (and the web app's status dot) can call
@@ -12,6 +13,8 @@ import { PROXY_SECRET_HEADER, VISITOR_IP_HEADER, verifiedIp } from '../http/clie
  * or chat-cap counter (those are counts of stored chat messages and login attempts, and
  * this route stores nothing), and never the model. Always 200: a slow agent is "waking".
  */
+// Open to anyone: no session, so no permission to check.
+@Public()
 @Controller('health')
 export class HealthController {
   constructor(private readonly agent: AgentClient) {}
