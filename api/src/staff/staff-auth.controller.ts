@@ -9,8 +9,8 @@ import { CurrentStaff, STAFF_COOKIE, StaffGuard, type StaffActor } from './staff
 import { ClientIp } from '../http/client-ip.js';
 
 /**
- * The staff door: email + password, with its own cookie and sessions. No sign-up and no
- * emailed codes: staff accounts and passwords come from the seed or scripts/set-password.ts.
+ * The staff door: email + password, with its own cookie and sessions. No sign-up: an admin
+ * creates the account, and the person chooses a password with the emailed set-up code.
  */
 @Controller('staff')
 export class StaffAuthController {

@@ -26,8 +26,12 @@ export interface ScheduleItem {
   end: string;
   status: AppointmentStatus;
   type: { code: string; name: string };
-  patient: { fullName: string | null };
+  patient: { id: string; fullName: string | null };
   doctor: string | null;
+  doctorId: string | null;
+  /** With an exam, the doctor's outcome completes it; without one, the desk checks it out. */
+  hasExam: boolean;
+  mergedIntoId: string | null;
   examinedByMe: boolean;
   hasOutcome: boolean;
   /** Booked in a chat that mentioned urgent symptoms. */
@@ -73,3 +77,9 @@ export function useStaffMe() {
 export function clinicTime(iso: string, zone: string, format = 'h:mm a') {
   return DateTime.fromISO(iso, { zone }).toFormat(format);
 }
+
+/** Still to come and changeable (mirrors CHANGEABLE in api/src/appointments/status.ts). */
+export const isOpen = (status: AppointmentStatus) => status === 'BOOKED' || status === 'CONFIRMED';
+
+/** Same rule as the API: a reason of at least 3 characters for cancel, move, doctor change and merge. */
+export const MIN_REASON = 3;

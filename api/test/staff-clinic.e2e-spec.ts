@@ -81,8 +81,11 @@ describe('the schedule', () => {
         id,
         start: iso('09:00'),
         status: 'BOOKED',
-        patient: { fullName: 'Demo Patient' },
+        patient: { id: clinic.patients.demo.id, fullName: 'Demo Patient' },
         doctor: 'Dr Ayesha',
+        doctorId: clinic.resources.ayesha.id,
+        hasExam: true,
+        mergedIntoId: null,
         hasOutcome: false,
       }),
     ]);

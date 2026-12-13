@@ -351,12 +351,14 @@ function StaffAccounts() {
     mutationFn: ({ id, active }: { id: string; active: boolean }) => api(`/staff/users/${id}`, { method: 'PATCH', body: { active } }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['staff-users'] }),
   });
+  const resend = useMutation({ mutationFn: (id: string) => api(`/staff/users/${id}/setup-code`, { method: 'POST', body: {} }) });
   return (
-    <section aria-label="Staff accounts" className="card space-y-2 p-5 sm:p-6">
+    <section aria-label="Staff accounts" className="card space-y-3 p-5 sm:p-6">
       <h2 className="text-lg">Staff accounts</h2>
+      <p className="text-sm text-ink-muted">One account per person. A new account gets an emailed code to choose its own password; send a new code if it's lost or forgotten.</p>
       <ul className="divide-y divide-line rounded-lg border border-line bg-white text-sm">
         {users.data?.map((u) => (
-          <li key={u.id} className="flex items-center gap-3 p-2">
+          <li key={u.id} aria-label={u.displayName} className="flex flex-wrap items-center gap-3 p-2">
             <span className="w-40">{u.displayName}</span>
             <span className="w-56 text-slate-500">{u.email}</span>
             <span className="w-24 text-slate-500">{u.role.toLowerCase()}</span>
@@ -368,10 +370,69 @@ function StaffAccounts() {
             >
               {u.active ? 'Switch off' : 'Switch on'}
             </button>
+            {u.active && u.id !== me?.id && (
+              <button onClick={() => resend.mutate(u.id)} disabled={resend.isPending} className="rounded-lg border border-line bg-white px-3">
+                {resend.isSuccess && resend.variables === u.id ? 'Code sent' : 'Send set-up code'}
+              </button>
+            )}
           </li>
         ))}
       </ul>
-      {toggle.error && <p role="alert" className="text-sm text-red-700">{errorText(toggle.error)}</p>}
+      {(toggle.error ?? resend.error) && <p role="alert" className="text-sm text-red-700">{errorText(toggle.error ?? resend.error)}</p>}
+      <NewStaffForm />
     </section>
+  );
+}
+
+/** Add a person. A new doctor can take over an existing doctor's schedule that has no account yet. */
+function NewStaffForm() {
+  const { clinic } = useApp();
+  const queryClient = useQueryClient();
+  const [email, setEmail] = useState('');
+  const [displayName, setDisplayName] = useState('');
+  const [role, setRole] = useState('STAFF');
+  const [resourceId, setResourceId] = useState('');
+  const create = useMutation({
+    mutationFn: () => api<{ email: string }>('/staff/users', { method: 'POST', body: { email, displayName, role, ...(role === 'DOCTOR' && resourceId ? { resourceId } : {}) } }),
+    onSuccess: () => {
+      setEmail('');
+      setDisplayName('');
+      setResourceId('');
+      void queryClient.invalidateQueries({ queryKey: ['staff-users'] });
+      void queryClient.invalidateQueries({ queryKey: ['clinic'] });
+    },
+  });
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    create.mutate();
+  }
+  return (
+    <form onSubmit={submit} aria-label="Add a staff member" className="space-y-2 rounded-lg border border-line bg-slate-50 p-3 text-sm">
+      <h3 className="font-semibold">Add a staff member</h3>
+      <div className="flex flex-wrap gap-2">
+        <input aria-label="Name" placeholder="Name" required maxLength={100} value={displayName} onChange={(e) => setDisplayName(e.target.value)} className="rounded-lg border border-line bg-white px-2 py-1" />
+        <input aria-label="Email" type="email" placeholder="Work email" required value={email} onChange={(e) => setEmail(e.target.value)} className="rounded-lg border border-line bg-white px-2 py-1" />
+        <select aria-label="Role" value={role} onChange={(e) => setRole(e.target.value)} className="rounded-lg border border-line bg-white px-2 py-1">
+          <option value="STAFF">Staff (reception)</option>
+          <option value="DOCTOR">Doctor</option>
+          <option value="ADMIN">Admin</option>
+        </select>
+        {role === 'DOCTOR' && (
+          <select aria-label="Doctor's schedule" value={resourceId} onChange={(e) => setResourceId(e.target.value)} className="rounded-lg border border-line bg-white px-2 py-1">
+            <option value="">A new doctor (set working hours after)</option>
+            {clinic?.doctors.map((d) => (
+              <option key={d.id} value={d.id}>
+                Existing: {d.displayName}
+              </option>
+            ))}
+          </select>
+        )}
+        <button disabled={create.isPending} className="btn-primary px-3 py-1">
+          Add and email a set-up code
+        </button>
+      </div>
+      {create.isSuccess && <p role="status">Added. A set-up code was emailed to {create.data.email}.</p>}
+      {create.error && <p role="alert" className="text-red-700">{errorText(create.error)}</p>}
+    </form>
   );
 }

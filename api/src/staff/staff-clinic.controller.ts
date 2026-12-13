@@ -54,7 +54,7 @@ export class StaffClinicController {
       orderBy: { startsAt: 'asc' },
       include: {
         patient: { select: { fullName: true } },
-        appointmentType: { select: { code: true, name: true } },
+        appointmentType: { select: { code: true, name: true, steps: { select: { resourceKind: true } } } },
         allocations: { include: { resource: { select: { id: true, kind: true, displayName: true } } } },
         outcome: { select: { id: true } },
       },
@@ -72,9 +72,14 @@ export class StaffClinicController {
         start: a.startsAt.toISOString(),
         end: a.endsAt.toISOString(),
         status: a.status,
-        type: a.appointmentType,
-        patient: { fullName: a.patient.fullName },
+        type: { code: a.appointmentType.code, name: a.appointmentType.name },
+        // The id is for links and actions (the profile page checks access again); still no contact details.
+        patient: { id: a.patientId, fullName: a.patient.fullName },
         doctor: examOf(a)?.displayName ?? null,
+        doctorId: examOf(a)?.id ?? null,
+        // Visits with an exam are completed by the outcome; others are checked out at the desk.
+        hasExam: a.appointmentType.steps.some((s) => s.resourceKind === 'OPTOMETRIST'),
+        mergedIntoId: a.mergedIntoId,
         // For a doctor: is this one of their own exams (the only ones they may record)?
         examinedByMe: staff.resourceId !== null && examOf(a)?.id === staff.resourceId,
         hasOutcome: a.outcome !== null,

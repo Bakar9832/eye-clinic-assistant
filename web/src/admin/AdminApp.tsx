@@ -4,12 +4,15 @@ import { api } from '../api/client';
 import { useApp } from '../app-context';
 import { LogoMark } from '../components/LogoMark';
 import { AdminLoginPage } from './AdminLoginPage';
+import { AuditPage } from './AuditPage';
 import { GlassesPage } from './GlassesPage';
 import { GuardrailsPage } from './GuardrailsPage';
 import { HandoffsPage } from './HandoffsPage';
 import { NewBookingPage } from './NewBookingPage';
+import { PatientPage } from './PatientPage';
 import { SchedulePage } from './SchedulePage';
 import { SettingsPage } from './SettingsPage';
+import { StaffSetupPage } from './StaffSetupPage';
 import { allowed, useStaffMe } from './staff-api';
 
 /**
@@ -24,12 +27,14 @@ const SECTIONS: { to: string; label: string; needs: string[] }[] = [
   { to: '/admin/glasses', label: 'Glasses', needs: ['glasses.manage'] },
   { to: '/admin/book', label: 'New booking', needs: ['appointment.book_for_patient'] },
   { to: '/admin/settings', label: 'Settings', needs: ['settings.manage'] },
+  { to: '/admin/audit', label: 'Audit log', needs: ['auditlog.view'] },
 ];
 
 export function AdminApp() {
   return (
     <Routes>
       <Route path="login" element={<AdminLoginPage />} />
+      <Route path="setup" element={<StaffSetupPage />} />
       <Route element={<AdminLayout />}>
         <Route index element={<Only needs={SCHEDULE}><SchedulePage /></Only>} />
         <Route path="handoffs" element={<Only needs={['task.manage']}><HandoffsPage /></Only>} />
@@ -37,6 +42,8 @@ export function AdminApp() {
         <Route path="glasses" element={<Only needs={['glasses.manage']}><GlassesPage /></Only>} />
         <Route path="book" element={<Only needs={['appointment.book_for_patient']}><NewBookingPage /></Only>} />
         <Route path="settings" element={<Only needs={['settings.manage']}><SettingsPage /></Only>} />
+        <Route path="audit" element={<Only needs={['auditlog.view']}><AuditPage /></Only>} />
+        <Route path="patients/:id" element={<Only needs={['patient.view_profile']}><PatientPage /></Only>} />
       </Route>
     </Routes>
   );
