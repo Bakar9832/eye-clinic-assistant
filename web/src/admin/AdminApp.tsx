@@ -10,6 +10,7 @@ import { GuardrailsPage } from './GuardrailsPage';
 import { HandoffsPage } from './HandoffsPage';
 import { NewBookingPage } from './NewBookingPage';
 import { PatientPage } from './PatientPage';
+import { PatientsPage } from './PatientsPage';
 import { SchedulePage } from './SchedulePage';
 import { SettingsPage } from './SettingsPage';
 import { StaffSetupPage } from './StaffSetupPage';
@@ -22,6 +23,7 @@ import { allowed, useStaffMe } from './staff-api';
 const SCHEDULE = ['schedule.view_all', 'schedule.view_own'];
 const SECTIONS: { to: string; label: string; needs: string[] }[] = [
   { to: '/admin', label: 'Schedule', needs: SCHEDULE },
+  { to: '/admin/patients', label: 'Patients', needs: ['patient.search'] },
   { to: '/admin/handoffs', label: 'Handoffs', needs: ['task.manage'] },
   { to: '/admin/guardrails', label: 'Guardrails', needs: ['guardrails.view'] },
   { to: '/admin/glasses', label: 'Glasses', needs: ['glasses.manage'] },
@@ -43,6 +45,7 @@ export function AdminApp() {
         <Route path="book" element={<Only needs={['appointment.book_for_patient']}><NewBookingPage /></Only>} />
         <Route path="settings" element={<Only needs={['settings.manage']}><SettingsPage /></Only>} />
         <Route path="audit" element={<Only needs={['auditlog.view']}><AuditPage /></Only>} />
+        <Route path="patients" element={<Only needs={['patient.search']}><PatientsPage /></Only>} />
         <Route path="patients/:id" element={<Only needs={['patient.view_profile']}><PatientPage /></Only>} />
       </Route>
     </Routes>

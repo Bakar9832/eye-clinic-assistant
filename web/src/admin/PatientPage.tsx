@@ -40,6 +40,11 @@ export function PatientPage() {
 
   return (
     <div className="space-y-6">
+      {allowed(staff, 'patient.search') && (
+        <Link to="/admin/patients" className="text-sm text-accent underline">
+          ← All patients
+        </Link>
+      )}
       <div className="flex flex-wrap items-baseline gap-3">
         <h1 className="text-2xl">{p.fullName ?? '(no name yet)'}</h1>
         {allowed(staff, 'auditlog.view') && (
