@@ -65,8 +65,8 @@ describe('A1. staff login', () => {
 describe('A2. what each role sees', () => {
   it.each([
     [DOCTOR, ['Schedule']],
-    [RECEPTION, ['Schedule', 'Handoffs', 'Guardrails', 'Glasses', 'New booking']],
-    [ADMIN, ['Schedule', 'Handoffs', 'Guardrails', 'Glasses', 'New booking', 'Settings', 'Audit log']],
+    [RECEPTION, ['Schedule', 'Patients', 'Handoffs', 'Guardrails', 'Glasses', 'New booking']],
+    [ADMIN, ['Schedule', 'Patients', 'Handoffs', 'Guardrails', 'Glasses', 'New booking', 'Settings', 'Audit log']],
   ])('%s', async (me, links) => {
     staffApi(me);
     renderApp('/admin');
@@ -876,5 +876,37 @@ describe('SP. choosing a password with the set-up code', () => {
 
     expect(await screen.findByRole('heading', { name: 'Schedule' })).toBeInTheDocument();
     expect(api.calls.find((c) => c.path === '/staff/auth/set-password')?.body).toEqual({ email: RECEPTION.email, code: '123456', password: 'a long new password' });
+  });
+});
+
+describe('PS. the patients section', () => {
+  it('searches on submit and opens a patient', async () => {
+    const api = staffApi(RECEPTION, {
+      'GET /staff/patients': { body: [{ id: 'p1', fullName: 'Walk In', email: null, phone: '+923001234567' }] },
+      'GET /staff/patients/p1': { body: { id: 'p1', fullName: 'Walk In', email: null, phone: '+923001234567', hasDateOfBirth: true, canLogIn: false, appointments: [] } },
+    });
+    renderApp('/admin/patients');
+    await userEvent.type(await screen.findByLabelText('Search patients'), 'walk');
+    expect(api.calls.some((c) => c.path.startsWith('/staff/patients?'))).toBe(false); // nothing per keystroke
+    await userEvent.click(screen.getByRole('button', { name: 'Search' }));
+
+    const results = await screen.findByRole('list', { name: 'Search results' });
+    expect(results).toHaveTextContent('+923001234567');
+    expect(api.calls.filter((c) => c.path === '/staff/patients?query=walk')).toHaveLength(1);
+    await userEvent.click(within(results).getByRole('link', { name: /Walk In/ }));
+    expect(await screen.findByRole('heading', { name: 'Walk In' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '← All patients' })).toHaveAttribute('href', '/admin/patients');
+  });
+
+  it('says when nothing matches', async () => {
+    staffApi(RECEPTION, { 'GET /staff/patients': { body: [] } });
+    renderApp('/admin/patients?q=zz');
+    expect(await screen.findByText('No patients match "zz".')).toBeInTheDocument();
+  });
+
+  it('is not offered to doctors, whose search is not allowed', async () => {
+    staffApi(DOCTOR);
+    renderApp('/admin/patients');
+    expect(await screen.findByText('This section is not available for your role.')).toBeInTheDocument();
   });
 });
