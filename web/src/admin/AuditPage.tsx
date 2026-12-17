@@ -10,7 +10,8 @@ export interface AuditEntry {
   id: string;
   at: string;
   actor: { type: string; id: string | null; role: string | null; name: string | null };
-  source: string;
+  /** Null on entries written before sources were recorded (the log is never back-filled). */
+  source: string | null;
   action: string;
   entityType: string | null;
   entityId: string | null;
@@ -158,7 +159,7 @@ function AuditRow({ e, zone }: { e: AuditEntry; zone: string }) {
           {e.actor.name ?? (e.actor.type === 'SYSTEM' ? 'System' : e.actor.type === 'ANONYMOUS' ? 'Guest' : '—')}
           {e.actor.role && <span className="text-ink-muted"> · {e.actor.role.toLowerCase()}</span>}
         </td>
-        <td className="p-2">{e.source.toLowerCase()}</td>
+        <td className="p-2">{e.source?.toLowerCase() ?? '—'}</td>
         <td className="p-2 font-mono text-xs">{e.action}</td>
         <td className="p-2 text-xs">
           {e.entityType}

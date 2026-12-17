@@ -748,6 +748,14 @@ describe('AL. the audit log', () => {
     expect(screen.getByText(/"CANCELLED"/)).toBeInTheDocument();
   });
 
+  it('shows entries written before roles and sources were recorded (they stay empty)', async () => {
+    const old = entry('e0', { actor: { type: 'PATIENT', id: 'p1', role: null, name: null }, source: null, entityType: null, entityId: null, reason: null, before: null, after: null });
+    staffApi(ADMIN, { 'GET /staff/audit': { body: { entries: [old, entry('e1')], nextCursor: null } } });
+    renderApp('/admin/audit');
+    await waitFor(() => expect(screen.getAllByRole('row')).toHaveLength(3)); // header + both entries
+    expect(screen.getAllByRole('row')[1]).toHaveTextContent('—');
+  });
+
   it('filters by the URL (a patient) and by the form, with clinic days', async () => {
     const api = staffApi(ADMIN, { 'GET /staff/audit': { body: { entries: [], nextCursor: null } } });
     renderApp('/admin/audit?patientId=p1');
