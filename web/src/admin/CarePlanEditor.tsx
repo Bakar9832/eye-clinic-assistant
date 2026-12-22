@@ -5,8 +5,8 @@ import { api, errorText } from '../api/client';
 import type { PatientCarePlan } from '../api/types';
 import { useApp } from '../app-context';
 import { CarePlanView } from '../components/CarePlanView';
-import { CarePlanBadge, CarePlanForm, type Catalogue, type PlanLine } from './CarePlanForm';
-import { clinicTime, type CarePlanWord, type ScheduleItem } from './staff-api';
+import { CarePlanForm, type Catalogue, type PlanLine } from './CarePlanForm';
+import { clinicTime, type ScheduleItem } from './staff-api';
 
 interface DoctorPlan {
   status: 'DRAFT' | 'SENT';
@@ -34,12 +34,9 @@ export function CarePlanPanel({ a, day }: { a: ScheduleItem; day: string }) {
   const label = a.carePlan === 'NONE' ? 'Add care plan' : a.carePlan === 'DRAFT' ? 'Continue care plan' : 'Care plan';
   if (!open) {
     return (
-      <div className="flex flex-wrap items-center gap-2">
-        <button onClick={() => setOpen(true)} className="btn-secondary px-3 py-1.5 text-sm">
-          {label}
-        </button>
-        {a.carePlan !== 'NONE' && <CarePlanBadge word={a.carePlan} />}
-      </div>
+      <button onClick={() => setOpen(true)} className="btn-secondary px-3 py-1.5 text-sm">
+        {label}
+      </button>
     );
   }
   return <OpenPanel a={a} day={day} onClose={() => setOpen(false)} />;
@@ -96,12 +93,11 @@ function SentPlan({ a, read, onCorrect, onChanged }: { a: ScheduleItem; read: Do
   const plan = read.plan!;
   const zone = clinic!.timezone;
   const resend = useMutation({ mutationFn: () => api(`/staff/appointments/${a.id}/care-plan/send`, { method: 'POST', body: {} }), onSuccess: onChanged });
-  const word: CarePlanWord = plan.firstOpenedAt ? 'OPENED' : 'SENT';
 
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2 text-sm">
-        <CarePlanBadge word={word} locked={plan.locked} />
+        {plan.locked && <span className="rounded-md bg-danger-soft px-2 py-0.5 text-xs font-medium text-danger">Link locked</span>}
         <span className="text-ink-muted">
           Version {plan.version}, sent {clinicTime(plan.sentAt!, zone, 'd LLL h:mm a')}
           {plan.firstOpenedAt && `, first opened ${clinicTime(plan.firstOpenedAt, zone, 'd LLL h:mm a')}`}

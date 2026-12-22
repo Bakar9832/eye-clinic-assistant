@@ -25,8 +25,7 @@ repository variable `KEEP_WARM_URL`, not in the code. Actions minutes are free f
 repository. Known quirks: GitHub can run scheduled jobs late at busy times (a service may
 then sleep briefly), and it pauses schedules in a repository with no activity for 60 days.
 
-**US daytime only**, 11 hours a day (14:00–00:59 UTC: 10:00–21:00 US Eastern in summer,
-09:00–20:00 in winter, so no change is needed when the clocks change), because
+**European afternoons and US working hours**, 11 hours a day (11:00–21:59 UTC), because
 the free plan has 750 instance hours a month for the whole workspace, shared by both
 services:
 
@@ -34,6 +33,18 @@ services:
 |---|---|
 | Always on | about 1,490: over the limit |
 | 11 h a day | about 680: leaves room for visits outside the window |
+
+What the window means locally (the schedule itself never changes with the clocks):
+
+| Place | Summer | Winter |
+|---|---|---|
+| Berlin | 13:00–24:00 | 12:00–23:00 |
+| London | 12:00–23:00 | 11:00–22:00 |
+| New York | 07:00–18:00 | 06:00–17:00 |
+| California | 04:00–15:00 | 03:00–14:00 |
+
+So it misses the end of the working day on the US West Coast. `/try` and the front page don't
+need the server at all, so they work at any hour.
 
 Outside the window the services sleep as before, and the web app shows "Waking up the
 assistant" while they start.

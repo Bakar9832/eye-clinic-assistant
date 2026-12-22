@@ -159,6 +159,8 @@ test('booking, the empty schedule and an unknown address', async ({ page }) => {
 
   await staffLogIn(page, 'reception@clinic.example');
   await shot(page, 'schedule-desk');
+  await page.getByRole('button', { name: 'Move', exact: true }).first().click();
+  await shot(page, 'schedule-desk-form');
   await page.getByLabel('Day', { exact: true }).fill('2020-01-05');
   await expect(page.getByText('No appointments on this day.')).toBeVisible();
   await shot(page, 'schedule-empty');

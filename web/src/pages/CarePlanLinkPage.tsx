@@ -61,6 +61,8 @@ export function CarePlanLinkPage() {
 
   return (
     <main className="mx-auto max-w-xl space-y-4 px-4 py-6 sm:py-10">
+      {/* A private page: not for search results. vercel.json sends the same as a header. */}
+      <meta name="robots" content="noindex" />
       {/* The plan names the clinic itself; before that, this says whose link it is. */}
       {!open.data && <p className="text-ink-muted">{clinic?.name ?? 'Eye clinic'}</p>}
       {body}

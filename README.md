@@ -12,9 +12,13 @@ The core idea: **the AI talks, the code decides.** The model can ask to book or 
 
 ▶️ **[Watch the demo video](https://youtu.be/KtpIvGZpo5M)** (1:49)
 
-A live version is running at [eye-clinic-assistant.vercel.app](https://eye-clinic-assistant.vercel.app): the front page explains the project, and the assistant itself is at [/assistant](https://eye-clinic-assistant.vercel.app/assistant). The front page shows at once; only the chat waits for the free server to wake up. Ask me for a tester login.
+👉 **[Try it yourself](https://eye-clinic-assistant.vercel.app/try)**, no login: write a care plan as the doctor, then open it on the patient's phone. It runs in your browser with made-up data, saves and sends nothing, and works even while the free server sleeps.
 
-[A 90-second walkthrough script](docs/recording-script.md) follows one visit from booking to the patient asking about their care plan.
+The rest is live too: the [front page](https://eye-clinic-assistant.vercel.app) explains the project, and the assistant is at [/assistant](https://eye-clinic-assistant.vercel.app/assistant). Only the chat waits for the server to wake up. Anyone can ask it for free times; ask me for a tester login to book.
+
+[A 90-second walkthrough script](docs/recording-script.md) starts on `/try` and follows one visit from the doctor's plan to the patient asking about it.
+
+![Try it yourself: the doctor's side, the patient's phone and the front desk](docs/screenshots/try-opened-1440.png)
 
 | Front page | The doctor writes a care plan |
 |---|---|
@@ -178,13 +182,13 @@ Data model highlight: an appointment is a sequence of steps, each holding one re
 
 | Suite | Tests |
 |---|---|
-| API unit and database (Vitest) | 460 |
-| API over HTTP against a real Postgres (Vitest + supertest) | 341 |
-| Agent (pytest) | 32 |
-| Web app (Vitest + Testing Library) | 184 |
-| Browser end to end (Playwright) | 21 |
+| API unit and database (Vitest) | 490 |
+| API over HTTP against a real Postgres (Vitest + supertest) | 342 |
+| Agent (pytest) | 34 |
+| Web app (Vitest + Testing Library) | 210 |
+| Browser end to end (Playwright) | 27 |
 
-The permission tests try routes as each role, and include a patient trying to read and change another patient's appointments, results and profile, over REST, GraphQL and the agent's tools. The care plan tests try every route as each role (including a doctor opening another doctor's patient), tamper with, expire and replace the private link, lock it with five wrong dates of birth, and check that no email, audit entry, stored chat or model tool result contains an item name or direction. One browser test follows a plan from the doctor sending it, to the patient opening the link on a phone, to the front desk seeing "Opened".
+The permission tests try routes as each role, and include a patient trying to read and change another patient's appointments, results and profile, over REST, GraphQL and the agent's tools. The care plan tests try every route as each role (including a doctor opening another doctor's patient), tamper with, expire and replace the private link, lock it with five wrong dates of birth, and check that no email, audit entry, stored chat or model tool result contains an item name or direction. One browser test follows a plan from the doctor sending it, to the patient opening the link on a phone, to the front desk seeing "Opened". The `/try` page is played through at laptop and phone width, and with the keyboard alone, and must not make a single API request.
 
 All of these run in GitHub Actions on every push.
 

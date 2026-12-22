@@ -21,6 +21,15 @@ const STATUS_STYLE: Record<AppointmentStatus, string> = {
   CANCELLED: 'bg-slate-100 text-ink-muted',
   NO_SHOW: 'bg-slate-100 text-ink-muted',
 };
+/**
+ * Wide screens: every visit is one line in the same columns, its buttons at the right end,
+ * and anything opened takes the full width below. Smaller screens stack, as before.
+ */
+const ROW = 'xl:grid xl:grid-cols-[minmax(0,1fr)_22rem] xl:items-center xl:gap-x-4 xl:gap-y-2 xl:space-y-0';
+const CELLS = 'xl:grid xl:grid-cols-[5.25rem_minmax(0,1.2fr)_minmax(0,1.3fr)_minmax(0,1fr)_6rem_7.5rem_6rem] xl:gap-x-3';
+const BUTTONS = 'xl:col-start-2 xl:justify-end';
+const BELOW = 'xl:order-1 xl:col-span-full';
+
 const statusWord = (s: AppointmentStatus) => s.toLowerCase().replace('_', ' ');
 
 /**
@@ -77,50 +86,67 @@ export function SchedulePage() {
         <p className="rounded-xl border border-dashed border-slate-300 bg-white p-6 text-center text-ink-muted">No appointments on this day.</p>
       )}
       {appointments.length > 0 && (
-        <ul className="divide-y divide-line card">
-          {appointments.map((a) => {
-            const canRecord = allowed(staff, 'outcome.record') && a.examinedByMe && a.status === 'CHECKED_IN';
-            const canCorrect = allowed(staff, 'outcome.record') && a.examinedByMe && a.hasOutcome;
-            // Only the doctor who did the exam, and only after its outcome is recorded.
-            const canPlan = allowed(staff, 'careplan.write') && a.examinedByMe && a.hasOutcome;
-            const name = a.patient.fullName ?? '(no name yet)';
-            return (
-              <li key={a.id} className="space-y-2 px-4 py-3" aria-label={`${clinicTime(a.start, clinic.timezone)} ${a.patient.fullName ?? ''}`}>
-                <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-                  <span className="w-20 font-medium tabular-nums">{clinicTime(a.start, clinic.timezone)}</span>
-                  {allowed(staff, 'patient.view_profile') ? (
-                    <Link to={`/admin/patients/${a.patient.id}`} className="font-medium hover:underline">
-                      {name}
-                    </Link>
-                  ) : (
-                    <span className="font-medium">{name}</span>
-                  )}
-                  <span className="text-sm text-slate-600">{a.type.name}</span>
-                  {a.doctor && <span className="text-sm text-slate-600">{a.doctor}</span>}
-                  <span className={`rounded-md px-2 py-0.5 text-xs font-medium ${STATUS_STYLE[a.status]}`}>{statusWord(a.status)}</span>
-                  <span className="font-mono text-xs text-ink-muted">{a.reference}</span>
-                  {a.mergedIntoId && <span className="text-xs text-ink-muted">merged into another visit</span>}
-                  {!canPlan && (a.carePlan === 'SENT' || a.carePlan === 'OPENED') && <CarePlanBadge word={a.carePlan} />}
-                  {a.attentionReason && (
-                    <span title={a.attentionReason} className="rounded-md border border-red-200 bg-danger-soft px-2 py-0.5 text-xs font-medium text-danger">
-                      Attention needed
+        <div className="card">
+          <div aria-hidden className={`hidden border-b border-line px-4 py-2 text-xs font-medium text-ink-muted ${ROW}`}>
+            <div className={CELLS}>
+              {['Time', 'Patient', 'Visit', 'Doctor', 'Status', 'Care plan', 'Reference'].map((c) => (
+                <span key={c}>{c}</span>
+              ))}
+            </div>
+          </div>
+          <ul className="divide-y divide-line">
+            {appointments.map((a) => {
+              const canRecord = allowed(staff, 'outcome.record') && a.examinedByMe && a.status === 'CHECKED_IN';
+              const canCorrect = allowed(staff, 'outcome.record') && a.examinedByMe && a.hasOutcome;
+              // Only the doctor who did the exam, and only after its outcome is recorded.
+              const canPlan = allowed(staff, 'careplan.write') && a.examinedByMe && a.hasOutcome;
+              const name = a.patient.fullName ?? '(no name yet)';
+              return (
+                <li key={a.id} className={`space-y-2 px-4 py-3 ${ROW}`} aria-label={`${clinicTime(a.start, clinic.timezone)} ${a.patient.fullName ?? ''}`}>
+                  <div className={`flex flex-wrap items-baseline gap-x-4 gap-y-1 ${CELLS}`}>
+                    <span className="w-20 xl:w-auto font-medium tabular-nums">{clinicTime(a.start, clinic.timezone)}</span>
+                    {allowed(staff, 'patient.view_profile') ? (
+                      <Link to={`/admin/patients/${a.patient.id}`} className="font-medium hover:underline">
+                        {name}
+                      </Link>
+                    ) : (
+                      <span className="font-medium">{name}</span>
+                    )}
+                    <span className="text-sm text-slate-600">{a.type.name}</span>
+                    <span className="text-sm text-slate-600 max-xl:empty:hidden">{a.doctor}</span>
+                    {/* On wide screens the notes about a visit stay in its status column. */}
+                    <div className="contents xl:flex xl:flex-wrap xl:gap-1">
+                      <span className={`rounded-md px-2 py-0.5 text-xs font-medium ${STATUS_STYLE[a.status]}`}>{statusWord(a.status)}</span>
+                      {a.mergedIntoId && <span className="text-xs text-ink-muted">merged into another visit</span>}
+                      {a.attentionReason && (
+                        <span title={a.attentionReason} className="rounded-md border border-red-200 bg-danger-soft px-2 py-0.5 text-xs font-medium text-danger">
+                          Attention needed
+                        </span>
+                      )}
+                    </div>
+                    <span className="max-xl:empty:hidden">
+                      {/* A draft is the doctor's own business; everyone else sees it once it is sent. */}
+                      {(a.carePlan === 'SENT' || a.carePlan === 'OPENED' || (canPlan && a.carePlan === 'DRAFT')) && <CarePlanBadge word={a.carePlan} />}
                     </span>
-                  )}
-                </div>
-                {a.attentionReason && <p className="text-sm text-danger">{a.attentionReason}</p>}
-                <QuickActions a={a} day={day} isToday={day === today} siblings={appointments} />
-                {(canRecord || canCorrect || canPlan) && (
-                  // The doctor's buttons share one row; an opened form takes the whole width.
-                  <div className="flex flex-wrap items-center gap-2 [&>form]:basis-full [&>p]:basis-full [&>section]:basis-full">
-                    {canRecord && <OutcomeEditor appointmentId={a.id} day={day} />}
-                    {canCorrect && <OutcomeEditor appointmentId={a.id} day={day} existing />}
-                    {canPlan && <CarePlanPanel a={a} day={day} />}
+                    <span className="font-mono text-xs text-ink-muted">{a.reference}</span>
                   </div>
-                )}
-              </li>
-            );
-          })}
-        </ul>
+                  {a.attentionReason && <p className={`text-sm text-danger ${BELOW}`}>{a.attentionReason}</p>}
+                  <QuickActions a={a} day={day} isToday={day === today} siblings={appointments} />
+                  {(canRecord || canCorrect || canPlan) && (
+                    // The doctor's buttons share one row; an opened form takes the whole width.
+                    <div
+                      className={`flex flex-wrap items-center gap-2 [&>form]:basis-full [&>p]:basis-full [&>section]:basis-full ${BUTTONS} xl:has-[>form,>p,>section]:order-1 xl:has-[>form,>p,>section]:col-span-full`}
+                    >
+                      {canRecord && <OutcomeEditor appointmentId={a.id} day={day} />}
+                      {canCorrect && <OutcomeEditor appointmentId={a.id} day={day} existing />}
+                      {canPlan && <CarePlanPanel a={a} day={day} />}
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
       )}
     </div>
   );
@@ -165,8 +191,8 @@ function QuickActions({ a, day, isToday, siblings }: { a: ScheduleItem; day: str
   };
 
   return (
-    <div className="space-y-2">
-      <div role="group" aria-label="Actions" className="flex flex-wrap gap-1.5">
+    <div className="space-y-2 xl:contents">
+      <div role="group" aria-label="Actions" className={`flex flex-wrap gap-1.5 ${BUTTONS}`}>
         {steps.filter(([, , show]) => show).map(([action, label]) => (
           <button key={action} onClick={() => step.mutate(action)} disabled={step.isPending} className="btn-secondary px-2.5 py-1 text-sm">
             {label}
@@ -183,7 +209,7 @@ function QuickActions({ a, day, isToday, siblings }: { a: ScheduleItem; day: str
           </button>
         ))}
       </div>
-      {step.error && <p role="alert" className="text-sm text-red-700">{errorText(step.error)}</p>}
+      {step.error && <p role="alert" className={`text-sm text-red-700 ${BELOW}`}>{errorText(step.error)}</p>}
       {panel === 'cancel' && <ReasonPanel title="Cancel this visit" action="Cancel visit" path={`/staff/appointments/${a.id}/cancel`} onDone={done} onClose={() => setPanel(null)} />}
       {panel === 'move' && <MovePanel a={a} onDone={done} onClose={() => setPanel(null)} />}
       {panel === 'doctor' && <DoctorPanel a={a} onDone={done} onClose={() => setPanel(null)} />}
@@ -219,7 +245,7 @@ function ReasonPanel({
     send.mutate();
   }
   return (
-    <form onSubmit={submit} aria-label={title} className="space-y-3 rounded-lg border border-line bg-slate-50 p-3 sm:p-4">
+    <form onSubmit={submit} aria-label={title} className={`space-y-3 rounded-lg border border-line bg-slate-50 p-3 sm:p-4 ${BELOW}`}>
       <h3 className="text-sm font-semibold">{title}</h3>
       {children}
       <label className="block text-sm">
