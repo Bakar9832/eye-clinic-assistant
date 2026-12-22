@@ -102,6 +102,14 @@ export class CarePlansController {
     return planView(await this.carePlans.correct(doctor, id, body.items, this.clock.now()));
   }
 
+  /** The patient's private link, for one without email. The front desk, or the plan's own doctor. */
+  @Post('appointments/:id/care-plan/link')
+  @Requires('careplan.share_link')
+  @HttpCode(HttpStatus.OK)
+  shareLink(@CurrentStaff() staff: StaffActor, @Param('id') id: string) {
+    return this.carePlans.shareLink(staff, id);
+  }
+
   /** Sent? Opened? For the front desk, admins and doctors. Never the contents. */
   @Get('appointments/:id/care-plan/status')
   @Requires('careplan.view_status')

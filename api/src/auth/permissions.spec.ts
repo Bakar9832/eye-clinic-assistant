@@ -38,13 +38,30 @@ const EXPECTED: Record<Role, Permission[]> = {
     'patient.view_profile',
     'schedule.view_all',
     'careplan.view_status',
+    'careplan.share_link',
   ],
-  DOCTOR: ['account.self', 'patient.view_profile', 'schedule.view_own', 'outcome.record', 'careplan.write', 'careplan.view_status'],
+  DOCTOR: [
+    'account.self',
+    'patient.view_profile',
+    'schedule.view_own',
+    'outcome.record',
+    'careplan.write',
+    'careplan.view_status',
+    'careplan.share_link',
+  ],
   // ADMIN: all of STAFF's, plus the clinic's administration. Not the doctor's clinical
-  // work (outcomes) and not a patient's own actions: those come from a patient session.
+  // work (outcomes), not a patient's own actions (those come from a patient session),
+  // and not a care plan's link: an admin sees only whether a plan was sent and opened.
   ADMIN: [] as Permission[],
 };
-EXPECTED.ADMIN = [...EXPECTED.STAFF, 'staff.manage', 'schedule.manage', 'settings.manage', 'auditlog.view', 'careitem.manage'];
+EXPECTED.ADMIN = [
+  ...EXPECTED.STAFF.filter((p) => p !== 'careplan.share_link'),
+  'staff.manage',
+  'schedule.manage',
+  'settings.manage',
+  'auditlog.view',
+  'careitem.manage',
+];
 
 describe('permission map (one place for who may do what)', () => {
   it.each(Object.keys(EXPECTED) as Role[])('%s has exactly its permissions', (role) => {
@@ -81,6 +98,7 @@ describe('permission map (one place for who may do what)', () => {
     expect((['PATIENT', 'STAFF', 'DOCTOR', 'ADMIN'] as Role[]).filter((r) => can(r, 'careplan.write'))).toEqual(['DOCTOR']);
     expect((['PATIENT', 'STAFF', 'DOCTOR', 'ADMIN'] as Role[]).filter((r) => can(r, 'careplan.view_own'))).toEqual(['PATIENT']);
     expect((['PATIENT', 'STAFF', 'DOCTOR', 'ADMIN'] as Role[]).filter((r) => can(r, 'careitem.manage'))).toEqual(['ADMIN']);
+    expect((['PATIENT', 'STAFF', 'DOCTOR', 'ADMIN'] as Role[]).filter((r) => can(r, 'careplan.share_link'))).toEqual(['STAFF', 'DOCTOR']);
   });
 });
 

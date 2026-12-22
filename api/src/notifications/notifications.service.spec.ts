@@ -3,6 +3,7 @@ import { AuditService } from '../audit/audit.service.js';
 import { AvailabilityService } from '../availability/availability.service.js';
 import { KARACHI, LONG_AGO, MON, local } from '../availability/test-fixtures.js';
 import { BookingService } from '../booking/booking.service.js';
+import { CarePlanTokenService } from '../care-plans/care-plan-token.service.js';
 import { SystemClock } from '../clock.js';
 import { testPrisma } from '../testing-db.js';
 import { EmailSender, type Email } from './email-sender.js';
@@ -28,7 +29,7 @@ let clinic: Awaited<ReturnType<typeof seedClinic>>;
 beforeEach(async () => {
   clinic = await seedClinic(prisma, KARACHI);
   inbox = new Inbox();
-  notifications = new NotificationsService(prisma, inbox, clock);
+  notifications = new NotificationsService(prisma, inbox, clock, new CarePlanTokenService(clock));
 });
 
 afterEach(() => {

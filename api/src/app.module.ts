@@ -41,6 +41,9 @@ import { RetentionWorker } from './retention/retention.worker.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { SchedulingErrorFilter } from './scheduling-error.filter.js';
 import { OutcomesService } from './outcomes/outcomes.service.js';
+import { CarePlanLinkController, VisitorThrottlerGuard } from './care-plans/care-plan-link.controller.js';
+import { CarePlanLinkService } from './care-plans/care-plan-link.service.js';
+import { CarePlanTokenService } from './care-plans/care-plan-token.service.js';
 import { CarePlansController } from './care-plans/care-plans.controller.js';
 import { CarePlansService } from './care-plans/care-plans.service.js';
 import { StaffAuthController } from './staff/staff-auth.controller.js';
@@ -54,7 +57,8 @@ import { PatientThrottlerGuard, VOICE_LIMIT, VoiceController } from './voice/voi
   imports: [
     PrismaModule,
     StaffGraphQLModule,
-    // Used only where PatientThrottlerGuard is applied (voice); other limits are counted in the database.
+    // Used only where a throttler guard is applied: voice (per patient) and the care plan
+    // link (per visitor, its own limit via @Throttle). Other limits are counted in the database.
     ThrottlerModule.forRoot([{ ttl: VOICE_LIMIT.perMs, limit: VOICE_LIMIT.requests }]),
   ],
   controllers: [
@@ -76,12 +80,16 @@ import { PatientThrottlerGuard, VOICE_LIMIT, VoiceController } from './voice/voi
     AuditLogController,
     StaffAppointmentsController,
     CarePlansController,
+    CarePlanLinkController,
   ],
   providers: [
     AvailabilityService,
     BookingService,
     OutcomesService,
     CarePlansService,
+    CarePlanLinkService,
+    CarePlanTokenService,
+    VisitorThrottlerGuard,
     AdminService,
     AgentTokenService,
     ResultsService,

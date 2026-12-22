@@ -4,9 +4,11 @@ import { careItemState, carePlanStateOf } from '../audit/snapshots.js';
 import { clinicSettings } from '../clinic-settings.js';
 import { PrismaClient, type CareItemKind, type Prisma } from '../generated/prisma/client.js';
 import { httpError } from '../http/http-error.js';
-import { ownExam } from '../outcomes/own-exam.js';
+import { can } from '../auth/permissions.js';
+import { isUuid, ownExam } from '../outcomes/own-exam.js';
 import { isUniqueViolation } from '../prisma/db-errors.js';
 import type { StaffActor } from '../staff/staff.guard.js';
+import { CarePlanTokenService, expiresAt, linkFor } from './care-plan-token.service.js';
 import { QUICK_STARTS } from './quick-starts.js';
 
 export const MIN_ITEMS = 1;
@@ -50,6 +52,7 @@ export class CarePlansService {
   constructor(
     private readonly prisma: PrismaClient,
     private readonly audit: AuditService,
+    private readonly tokens: CarePlanTokenService,
   ) {}
 
   // --- The clinic's list ----------------------------------------------------
@@ -230,6 +233,28 @@ export class CarePlansService {
       );
       return tx.carePlan.findUniqueOrThrow({ where: { id: plan.id }, include: WITH_ITEMS });
     });
+  }
+
+  /**
+   * "Copy link", for a patient with no email (a walk-in with only a phone): the front
+   * desk, or the plan's own doctor, gets the same link the email would carry. Audited
+   * as copied, without the link itself.
+   */
+  async shareLink(staff: StaffActor, appointmentId: string) {
+    if (!isUuid(appointmentId)) throw httpError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Appointment not found.');
+    // A doctor only for their own exams; the front desk for any patient.
+    if (can(staff.role, 'careplan.write')) await ownExam(this.prisma, staff, appointmentId, 'share its care plan');
+
+    const plan = await this.prisma.carePlan.findUnique({ where: { appointmentId } });
+    if (!plan || plan.status !== 'SENT' || !plan.sentAt) {
+      throw httpError(HttpStatus.CONFLICT, 'NOT_SENT', 'The doctor has not sent this care plan yet.');
+    }
+    if (plan.lockedAt) {
+      throw httpError(HttpStatus.CONFLICT, 'LINK_LOCKED', 'The link is locked after too many wrong dates of birth. The doctor needs to send it again.');
+    }
+    await this.audit.record({ actor: staff, action: 'CARE_PLAN_LINK_COPIED', entityType: 'Appointment', entityId: appointmentId, details: { version: plan.version } });
+    const token = this.tokens.mint({ id: plan.id, version: plan.version, sentAt: plan.sentAt });
+    return { url: linkFor(token), expiresAt: expiresAt(plan.sentAt).toISOString() };
   }
 
   // --- Everyone else: status only ---------------------------------------------

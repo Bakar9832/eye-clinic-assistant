@@ -7,6 +7,7 @@ import { doctorOf } from '../mcp/clinic-tools.service.js';
 import { isUniqueViolation } from '../prisma/db-errors.js';
 import { EmailSender, type Email } from './email-sender.js';
 import { ACTIVE, CHANGEABLE } from '../appointments/status.js';
+import { CarePlanTokenService, LINK_DAYS, linkFor } from '../care-plans/care-plan-token.service.js';
 
 /** A claim older than this with no sentAt is from a run that crashed mid-send: try again. */
 const STALE_CLAIM_MINUTES = 10;
@@ -42,6 +43,7 @@ export class NotificationsService {
     private readonly prisma: PrismaClient,
     private readonly email: EmailSender,
     private readonly clock: Clock,
+    private readonly carePlanTokens: CarePlanTokenService,
   ) {}
 
   async runOnce(now = this.clock.now()): Promise<RunResult> {
@@ -53,6 +55,7 @@ export class NotificationsService {
       ...(await this.dueReminders(settings, now)),
       ...(await this.dueCheckups(settings, now)),
       ...(await this.dueGlasses(settings)),
+      ...(await this.dueCarePlans(settings, now)),
     ]);
 
     const result: RunResult = { sent: 0, failed: 0 };
@@ -225,9 +228,59 @@ export class NotificationsService {
       },
     }));
   }
+
+  /**
+   * Care plans the doctor sent. One email per send (the first, each correction and each
+   * "send again"), keyed by the plan and its send count. It says that a plan is ready and
+   * gives the private link; never an item, a direction or anything about the visit
+   * beyond its date. Only sends from within the link's lifetime: an older link is dead.
+   */
+  private async dueCarePlans(settings: Settings, now: Date): Promise<Due[]> {
+    const plans = await this.prisma.carePlan.findMany({
+      where: {
+        status: 'SENT',
+        sentAt: { gt: new Date(now.getTime() - LINK_DAYS * 24 * 3_600_000) },
+        appointment: { patient: { isDemo: false, email: { not: null } } },
+      },
+      include: { appointment: { include: { patient: true } } },
+    });
+    return plans.map((p) => {
+      const visit = DateTime.fromJSDate(p.appointment.startsAt, { zone: settings.timezone });
+      const link = linkFor(this.carePlanTokens.mint({ id: p.id, version: p.version, sentAt: p.sentAt! }));
+      const corrected = p.version > 1;
+      return {
+        type: 'CARE_PLAN_READY',
+        dedupeKey: `${p.id}#${p.sendCount}`,
+        patientId: p.appointment.patientId,
+        appointmentId: p.appointmentId,
+        email: {
+          to: p.appointment.patient.email!, // filtered above
+          subject: corrected ? `Your updated care plan from ${settings.name}` : `Your care plan from ${settings.name} is ready`,
+          text: [
+            `Hello ${p.appointment.patient.fullName ?? 'there'},`,
+            '',
+            corrected
+              ? `Your doctor has updated the care plan from your visit on ${visit.toFormat('d LLLL yyyy')}. The earlier link no longer works.`
+              : `Your doctor has written a care plan for you after your visit on ${visit.toFormat('d LLLL yyyy')}.`,
+            '',
+            `Open it here: ${link}`,
+            '',
+            `You will be asked for your date of birth. The link works for ${LINK_DAYS} days.`,
+            `Questions? Call ${settings.name} on ${settings.clinicPhone}.`,
+          ].join('\n'),
+        },
+      };
+    });
+  }
 }
 
-type Settings = { name: string; timezone: string; reminderHoursBefore: number; annualReminderMonths: number };
+type Settings = {
+  name: string;
+  timezone: string;
+  reminderHoursBefore: number;
+  annualReminderMonths: number;
+  clinicPhone: string;
+};
 
 /** "Tuesday 15 January 2030, 10:00 clinic time (Asia/Karachi)": no browser to convert it. */
 function clinicTime(when: DateTime, zone: string): string {

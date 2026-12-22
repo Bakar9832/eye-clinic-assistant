@@ -55,6 +55,9 @@ export const PERMISSIONS = {
   'careplan.write': ['DOCTOR'],
   // Whether a care plan was sent and opened. Never what it says: only its doctor reads that.
   'careplan.view_status': ['STAFF', 'DOCTOR', 'ADMIN'],
+  // "Copy link" for a patient with no email: the front desk, or the plan's own doctor
+  // (CarePlansService checks the exam is theirs). Not admins: they see status only.
+  'careplan.share_link': ['STAFF', 'DOCTOR'],
 
   // Running the clinic.
   'staff.manage': ['ADMIN'],

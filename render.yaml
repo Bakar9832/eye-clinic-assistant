@@ -39,6 +39,13 @@ services:
         generateValue: true
       - key: AGENT_TOKEN_SECRET
         generateValue: true
+      # Signs the private care plan links (its own secret, not the agent's).
+      - key: CARE_PLAN_TOKEN_SECRET
+        generateValue: true
+      # The web app's Vercel URL, e.g. https://eye-clinic.vercel.app: the start of every care
+      # plan link. The API refuses to send one in production without it.
+      - key: PUBLIC_WEB_URL
+        sync: false
       # The same value as the agent's AGENT_SERVICE_KEY.
       - key: AGENT_SERVICE_KEY
         sync: false
