@@ -35,7 +35,7 @@ test.describe('keyboard', () => {
       const style = getComputedStyle(document.activeElement as Element);
       return { width: style.outlineWidth, style: style.outlineStyle, color: style.outlineColor };
     });
-    expect(outline).toEqual({ width: '2px', style: 'solid', color: 'rgb(29, 78, 216)' });
+    expect(outline).toEqual({ width: '2px', style: 'solid', color: 'rgb(70, 90, 30)' }); // the accent, #465a1e
   });
 
   test('E14. login works with the keyboard alone', async ({ page }) => {

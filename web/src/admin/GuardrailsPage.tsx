@@ -22,7 +22,7 @@ const KINDS: Record<Kind, { label: string; style: string }> = {
   BLOCKED: { label: 'Blocked', style: 'bg-slate-100 text-slate-700' },
   URGENT_SYMPTOMS: { label: 'Urgent symptoms', style: 'bg-red-100 text-red-800' },
   URGENCY_CLAIM: { label: 'Urgency claim', style: 'bg-amber-100 text-amber-900' },
-  STALLED: { label: 'Stalled chat', style: 'bg-sky-100 text-sky-800' },
+  STALLED: { label: 'Stalled chat', style: 'bg-accent-soft text-accent' },
   CHAT_CAP: { label: 'Daily chat cap', style: 'bg-violet-100 text-violet-800' },
 };
 

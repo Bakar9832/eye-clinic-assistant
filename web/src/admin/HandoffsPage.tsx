@@ -17,7 +17,7 @@ interface Handoff {
 
 const KIND = {
   URGENT: { label: 'Urgent', style: 'bg-red-600 text-white' },
-  CALLBACK: { label: 'Call back', style: 'bg-sky-100 text-sky-800' },
+  CALLBACK: { label: 'Call back', style: 'bg-accent-soft text-accent' },
   HANDOFF: { label: 'Question', style: 'bg-slate-100 text-slate-700' },
   // A missed visit: contact the patient to rebook. Without it the page crashed on the first no-show.
   NO_SHOW: { label: 'No-show', style: 'bg-warning-soft text-amber-800' },

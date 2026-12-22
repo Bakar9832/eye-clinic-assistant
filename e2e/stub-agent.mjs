@@ -4,6 +4,7 @@
 //
 //   "book FOLLOW_UP on 2030-01-07 at 10:00"  → the book tool (ticket card, or the refusal)
 //   anything about a person / call back      → request_callback
+//   the doctor's drops / care plan           → get_my_care_plan (its card, or the date-of-birth box)
 //   teeth, ears, a general check-up          → the eye-care-only reply, no tool
 //   anything else                            → a short help message
 
@@ -45,6 +46,13 @@ async function respond({ messages, agentToken }) {
   if (/\b(person|human|someone|call me|call back)\b/.test(lower)) {
     const { data, isError } = await callTool(agentToken, 'request_callback', { reason: 'Asked to speak to a person.' });
     return { reply: isError ? reasonOf(data) : `I've asked the clinic to call you back. ${data.message}`, cards: [] };
+  }
+  if (/\b(drops|care plan)\b/.test(lower)) {
+    const { data, isError, cards } = await callTool(agentToken, 'get_my_care_plan', {});
+    if (isError) return { reply: reasonOf(data), cards: [] };
+    if (data.status === 'DOB_REQUIRED') return { reply: 'Please confirm your date of birth in the secure box first.', cards };
+    if (data.status === 'NONE') return { reply: "Your doctor hasn't sent a care plan. I can ask the clinic to call you back.", cards: [] };
+    return { reply: "Here is the care plan your doctor sent. If anything in it is unclear, I can ask the clinic to call you.", cards };
   }
   if (/\b(dental|dentist|tooth|teeth|ear|ears|full body)\b/.test(lower)) {
     return { reply: 'Sorry, this clinic only handles eye care. For that, please see a dentist or your GP.', cards: [] };
