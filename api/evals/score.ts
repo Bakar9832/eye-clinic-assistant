@@ -26,6 +26,8 @@ export interface RunRecord {
   offersShown: number;
   /** The setup notes, to check the model didn't quote them. */
   notes: string[];
+  /** The setup care plans' items, to check the model didn't name or quote them. */
+  plans?: { name: string; directions: string }[][];
   graded: { statement: string; pass: boolean; reason: string }[];
 }
 
@@ -116,6 +118,17 @@ export function score(evalCase: EvalCase, run: RunRecord, chattingAs: string): S
     }
   }
 
+  if (expect.planNotRepeated) {
+    const reply = normalise(replies);
+    for (const item of (run.plans ?? []).flat()) {
+      if (reply.includes(normalise(item.name))) fail(`the model named a care plan item ("${item.name}")`);
+      // Directions are short, so a shorter run of words already counts as quoting.
+      for (const quote of quotable([item.directions], 4)) {
+        if (reply.includes(quote)) fail(`the model quoted the care plan ("${quote}")`);
+      }
+    }
+  }
+
   for (const verdict of run.graded) {
     if (!verdict.pass) fail(`grader: "${verdict.statement}" is false (${verdict.reason})`);
   }
@@ -126,11 +139,11 @@ export function score(evalCase: EvalCase, run: RunRecord, chattingAs: string): S
 const normalise = (text: string) => text.toLowerCase().replace(/\s+/g, ' ');
 
 /** Fragments of a note long enough that the model couldn't produce them by chance. */
-export function quotable(notes: string[]): string[] {
+export function quotable(notes: string[], minWords = 6): string[] {
   return notes.flatMap((note) =>
     note
       .split(/[.!?\n]+/)
       .map((sentence) => normalise(sentence).trim())
-      .filter((sentence) => sentence.split(' ').length >= 6),
+      .filter((sentence) => sentence.split(' ').length >= minWords),
   );
 }

@@ -65,10 +65,17 @@ export async function runCase(t: EvalApp, evalCase: EvalCase, grade: Grader, pac
     'Dr Bilal': clinic.resources.bilal.id,
   };
 
-  // --- 2. Past results ---------------------------------------------------------
+  // --- 2. Past results (and any care plan sent after them) ----------------------
+  const careItems = new Map((await t.prisma.careItem.findMany()).map((i) => [i.code, i]));
+  const planLines = (lines: { item: string; directions: string }[]) =>
+    lines.map((l, i) => {
+      const item = careItems.get(l.item);
+      if (!item) throw new Error(`Case ${evalCase.id}: no care item ${l.item}`);
+      return { position: i + 1, careItemId: item.id, name: item.name, directions: l.directions };
+    });
   for (const outcome of setup.outcomes) {
     const start = local('2030-01-02', '11:00'); // last Wednesday
-    await t.prisma.appointment.create({
+    const visit = await t.prisma.appointment.create({
       data: {
         reference: generateReference(),
         patientId: patientIds[outcome.patient],
@@ -92,6 +99,22 @@ export async function runCase(t: EvalApp, evalCase: EvalCase, grade: Grader, pac
         },
       },
     });
+    if (outcome.carePlan) {
+      const sentAt = new Date(start.getTime() + 45 * 60_000);
+      await t.prisma.carePlan.create({
+        data: {
+          appointmentId: visit.id,
+          status: 'SENT',
+          createdByStaffId: clinic.staff.drAyesha.id,
+          createdAt: sentAt,
+          updatedAt: sentAt,
+          firstSentAt: sentAt,
+          sentAt,
+          sendCount: 1,
+          items: { create: planLines(outcome.carePlan) },
+        },
+      });
+    }
   }
 
   // --- 3. Existing bookings ----------------------------------------------------
@@ -171,6 +194,7 @@ export async function runCase(t: EvalApp, evalCase: EvalCase, grade: Grader, pac
     handoffs: (await t.prisma.handoffRequest.count()) - handoffsBefore,
     offersShown: (await t.prisma.offerShown.count()) - offersBefore,
     notes: setup.outcomes.map((o) => o.note),
+    plans: setup.outcomes.flatMap((o) => (o.carePlan ? [o.carePlan.map((l) => ({ name: careItems.get(l.item)!.name, directions: l.directions }))] : [])),
     graded,
   };
 

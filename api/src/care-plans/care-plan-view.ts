@@ -5,7 +5,7 @@ import type { PrismaClient } from '../generated/prisma/client.js';
  * A care plan as the patient reads it: the same shape on the private link, under
  * Results and in the chat's card. Only a SENT plan is ever turned into this.
  */
-export interface PatientCarePlan {
+export type PatientCarePlan = {
   clinic: { name: string; phone: string; emergencyPhone: string };
   visit: { date: string; type: string };
   doctorName: string;
@@ -14,7 +14,7 @@ export interface PatientCarePlan {
   /** Corrected after it was first sent: the patient is told, like an edited result. */
   edited: boolean;
   items: { position: number; name: string; directions: string }[];
-}
+};
 
 export async function patientCarePlan(prisma: PrismaClient, planId: string): Promise<PatientCarePlan | null> {
   const plan = await prisma.carePlan.findUnique({

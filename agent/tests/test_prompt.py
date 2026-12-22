@@ -58,3 +58,12 @@ def test_guardrail_rules_are_in_the_prompt():
 def test_prompt_asks_for_light_formatting_only():
     # The web renders light markdown (bold, lists); headings and tables would look heavy.
     assert "No headings, no tables." in build_system_prompt(context())
+
+
+def test_care_plan_rule_points_to_the_card_and_never_repeats_it():
+    prompt = build_system_prompt(context())
+
+    assert "get_my_care_plan" in prompt
+    assert "Never name, repeat, summarise or explain an item or a direction" in prompt
+    assert "never suggest a different product, a swap or a dose" in prompt
+    assert "If there is no plan, or they want something different" in prompt

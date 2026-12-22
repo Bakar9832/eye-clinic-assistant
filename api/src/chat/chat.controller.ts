@@ -13,7 +13,7 @@ import { Clock } from '../clock.js';
 import { PrismaClient, type Prisma } from '../generated/prisma/client.js';
 import { httpError } from '../http/http-error.js';
 import { IsTimezone } from '../http/is-timezone.js';
-import { doctorOf, ticketCard } from '../mcp/clinic-tools.service.js';
+import { doctorOf, storedCards, ticketCard } from '../mcp/clinic-tools.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { requestCallback } from '../guardrails/callbacks.js';
 import { recordGuardrail } from '../guardrails/guardrails.js';
@@ -161,7 +161,7 @@ export class ChatController {
           conversationId: conversation.id,
           role: 'ASSISTANT',
           text: reply,
-          cards: turn.cards.length ? (turn.cards as unknown as Prisma.InputJsonArray) : undefined,
+          cards: turn.cards.length ? (storedCards(turn.cards) as unknown as Prisma.InputJsonArray) : undefined,
           createdAt: answeredAt,
         },
       }),

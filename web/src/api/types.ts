@@ -69,7 +69,9 @@ export type Card =
   /** Added by the API when a chat stalls: ask the clinic to call back. */
   | { type: 'callback_offer'; loggedIn: boolean }
   /** The free times the agent found, as buttons: a tap books that time. */
-  | { type: 'slot_choices'; typeCode: string; typeName: string; slots: { start: string; doctorId: string | null; doctor: string | null }[] };
+  | { type: 'slot_choices'; typeCode: string; typeName: string; slots: { start: string; doctorId: string | null; doctor: string | null }[] }
+  // The doctor's care plan. Saved chats keep it as plan: null, and the page links to Results.
+  | { type: 'care_plan'; plan: PatientCarePlan | null };
 
 export interface ChatReply {
   conversationId: string;

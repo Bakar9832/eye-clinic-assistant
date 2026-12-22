@@ -217,3 +217,70 @@ test.describe("the clinic's day (seeded: today's visits in every status)", () =>
     await expect(page.getByRole('row').filter({ hasText: 'Reception · staff' }).first()).toBeVisible();
   });
 });
+
+test.describe('care plans', () => {
+  // Dr Ayesha's patients in the seeded day (api/prisma/seed-today.ts): made-up dates of birth.
+  const SEEDED_DOB: Record<string, string> = {
+    'Bushra Naveed': '1983-02-14',
+    'Nadia Hussain': '1972-04-30',
+    'Rukhsana Bibi': '1949-06-18',
+    'Sobia Anwar': '1986-09-02',
+    'Ali Raza': '2017-11-15',
+    'Faisal Iqbal': '1976-05-19',
+  };
+
+  test('E19. the doctor sends a plan, the patient opens the private link, the front desk sees "Opened"', async ({ page, browser }) => {
+    const { timezone } = (await (await page.request.get('/clinic')).json()) as { timezone: string };
+    const weekday = new Intl.DateTimeFormat('en-GB', { timeZone: timezone, weekday: 'short' }).format(new Date());
+    test.skip(weekday === 'Sat' || weekday === 'Sun', 'The clinic is closed today, so there is no seeded exam to write a plan for.');
+
+    // The doctor: the patient waiting for a result gets an outcome, then a care plan.
+    await staffLogIn(page, 'dr.ayesha@clinic.example');
+    const row = page.getByRole('listitem').filter({ has: page.getByRole('button', { name: 'Record outcome' }) }).first();
+    const name = (await row.getByRole('link').first().textContent())!.trim();
+    const dob = SEEDED_DOB[name];
+    expect(dob, `a seeded date of birth for ${name}`).toBeDefined();
+    const visit = page.getByRole('listitem').filter({ hasText: name });
+    await row.getByRole('button', { name: 'Record outcome' }).click();
+    await page.getByLabel('Outcome', { exact: true }).selectOption('NO_CHANGE');
+    await page.getByLabel('Note for the patient').fill('Your eyes are healthy. Some dryness: please follow the care plan.');
+    await page.getByRole('button', { name: 'Save outcome' }).click();
+    await expect(visit).toContainText('completed');
+
+    await visit.getByRole('button', { name: 'Add care plan' }).click();
+    await page.getByRole('button', { name: 'Dry eye care' }).click();
+    await page.getByLabel('Directions for Lubricating eye drops, preservative-free').fill('1 drop in each eye 4 times a day for two weeks.');
+    await page.getByRole('button', { name: 'Preview and send' }).click();
+    await expect(page.getByText('This is exactly what the patient will see.')).toBeVisible();
+    await page.getByRole('button', { name: 'Send to patient' }).click();
+    await expect(visit.getByText('Sent', { exact: true })).toBeVisible();
+
+    // The front desk copies the private link from the patient page and sees "Sent".
+    const desk = await (await browser.newContext()).newPage();
+    await staffLogIn(desk, 'reception@clinic.example');
+    await desk.getByRole('link', { name, exact: true }).first().click();
+    const planRow = desk.getByRole('row').filter({ has: desk.getByRole('button', { name: 'Copy link' }) }).first();
+    await expect(planRow.getByText('Sent', { exact: true })).toBeVisible();
+    const [linkResponse] = await Promise.all([
+      desk.waitForResponse((r) => r.url().endsWith('/care-plan/link') && r.request().method() === 'POST'),
+      planRow.getByRole('button', { name: 'Copy link' }).click(),
+    ]);
+    const { url } = (await linkResponse.json()) as { url: string };
+    expect(url).toMatch(/\/plan#[\w-]+\.[\w-]+$/);
+
+    // The patient, on a phone-sized screen, with no account needed.
+    const phone = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+    await phone.goto(url);
+    await phone.getByLabel('Date of birth', { exact: true }).fill(dob);
+    await phone.getByRole('button', { name: 'Show my care plan' }).click();
+    const plan = phone.getByRole('article', { name: 'Care plan' });
+    await expect(plan).toContainText('Lubricating eye drops, preservative-free');
+    await expect(plan).toContainText('1 drop in each eye 4 times a day for two weeks.');
+    await expect(plan).toContainText('Dr Ayesha');
+    await expect(phone.getByRole('button', { name: 'Print' })).toBeVisible();
+
+    // Back at the desk: "Opened".
+    await desk.reload();
+    await expect(desk.getByRole('row').filter({ hasText: 'Opened' }).first()).toBeVisible();
+  });
+});

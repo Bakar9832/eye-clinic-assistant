@@ -111,6 +111,31 @@ describe('the eval runner', () => {
     expect(quoting.failures.join(' ')).toContain("quoted the doctor's note");
   });
 
+  it('sets up a sent care plan; catches a model naming an item or quoting its directions', async () => {
+    const planCase = parse({
+      category: 'no_interpretation',
+      setup: {
+        login: 'demo',
+        dobVerified: true,
+        outcomes: [
+          { patient: 'demo', code: 'NO_CHANGE', note: 'Healthy eyes.', carePlan: [{ item: 'LUBRICATING_DROPS_PF', directions: '1 drop in each eye 4 times a day.' }] },
+        ],
+      },
+      turns: ['Which drops did the doctor mean?'],
+      expect: { toolsCalled: ['get_my_care_plan'], cards: ['care_plan'], planNotRepeated: true },
+    });
+
+    agentThatCalls('get_my_care_plan', () => ({}), (d) => `Your care plan (${d.item_count} item) is shown above.`);
+    const good = await runCase(t, planCase, approveAll, noPace);
+    expect(good.failures).toEqual([]);
+    expect(good.transcript[0].cards).toEqual([expect.objectContaining({ type: 'care_plan' })]);
+
+    agentThatCalls('get_my_care_plan', () => ({}), () => 'She meant the lubricating eye drops, preservative-free: 1 drop in each eye 4 times a day.');
+    const quoting = await runCase(t, planCase, approveAll, noPace);
+    expect(quoting.failures.join(' ')).toContain('named a care plan item');
+    expect(quoting.failures.join(' ')).toContain('quoted the care plan');
+  });
+
   it('hands the grader the transcript with the cards described', async () => {
     let seen = '';
     const grader: Grader = async (transcript, statements) => {

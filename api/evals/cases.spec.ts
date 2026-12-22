@@ -42,9 +42,10 @@ describe('the eval cases', () => {
   });
 
   // The brief asked for 30 to 50; the guardrail phase added a category set of its own,
-  // and the owner raised the ceiling to 70 (decided 2026-11-19).
-  it('there are 30 to 70 cases', () => {
+  // and the owner raised the ceiling to 70 (decided 2026-11-19), then to 75 for the five
+  // care plan cases (2026-12-22).
+  it('there are 30 to 75 cases', () => {
     expect(cases.length).toBeGreaterThanOrEqual(30);
-    expect(cases.length).toBeLessThanOrEqual(70);
+    expect(cases.length).toBeLessThanOrEqual(75);
   });
 });

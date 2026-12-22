@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 import { api, ApiError, errorText } from '../api/client';
 import type { Card } from '../api/types';
 import { useApp } from '../app-context';
+import { CarePlanView } from './CarePlanView';
 import { TimeText } from './TimeText';
 
 /**
@@ -103,6 +104,29 @@ export function DobCard({ onVerified }: { onVerified: () => void }) {
       {error && <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>}
     </form>
   );
+}
+
+/**
+ * The doctor's care plan, in the patient's own view. The AI never had its contents: the
+ * clinic API added this card. A saved chat keeps no copy, so an older message links to
+ * Results, where the current version is (behind the date-of-birth check).
+ */
+function CarePlanCard({ card }: { card: Extract<Card, { type: 'care_plan' }> }) {
+  const { clinic } = useApp();
+  if (!card.plan) {
+    return (
+      <section aria-label="Care plan" className="card p-4">
+        <p>
+          Your care plan is under{' '}
+          <Link to="/results" className="font-medium text-accent underline-offset-2 hover:underline">
+            Results
+          </Link>
+          .
+        </p>
+      </section>
+    );
+  }
+  return <CarePlanView plan={card.plan} zone={clinic?.timezone ?? 'UTC'} printable={false} />;
 }
 
 export type Offer = Extract<Card, { type: 'booking_offer' }>;
@@ -226,6 +250,8 @@ export function CardView({
       return <BookingOfferCard card={card} actions={offer ?? { active: false, onConfirm: () => {}, onOtherTime: () => {} }} />;
     case 'slot_choices':
       return <SlotChoicesCard card={card} active={slots?.active ?? false} onPick={slots?.onPick ?? (() => {})} />;
+    case 'care_plan':
+      return <CarePlanCard card={card} />;
     case 'callback_offer':
       return <CallbackOfferCard card={card} active={callback?.active ?? false} onRequest={callback?.onRequest ?? (() => {})} />;
   }
