@@ -104,9 +104,14 @@ export function SchedulePage() {
               </div>
               {a.attentionReason && <p className="text-sm text-danger">{a.attentionReason}</p>}
               <QuickActions a={a} day={day} isToday={day === today} siblings={appointments} />
-              {canRecord && <OutcomeEditor appointmentId={a.id} day={day} />}
-              {canCorrect && <OutcomeEditor appointmentId={a.id} day={day} existing />}
-              {canPlan && <CarePlanPanel a={a} day={day} />}
+              {(canRecord || canCorrect || canPlan) && (
+                // The doctor's buttons share one row; an opened form takes the whole width.
+                <div className="flex flex-wrap items-center gap-2 [&>form]:basis-full [&>p]:basis-full [&>section]:basis-full">
+                  {canRecord && <OutcomeEditor appointmentId={a.id} day={day} />}
+                  {canCorrect && <OutcomeEditor appointmentId={a.id} day={day} existing />}
+                  {canPlan && <CarePlanPanel a={a} day={day} />}
+                </div>
+              )}
             </li>
           );
         })}
@@ -354,7 +359,7 @@ function OutcomeEditor({ appointmentId, day, existing = false }: { appointmentId
 
   if (!open) {
     return (
-      <button onClick={() => setOpen(true)} className="rounded-lg border border-line px-3 py-1.5 text-sm bg-white">
+      <button onClick={() => setOpen(true)} className="btn-secondary px-3 py-1.5 text-sm">
         {existing ? 'Correct outcome' : 'Record outcome'}
       </button>
     );

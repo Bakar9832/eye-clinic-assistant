@@ -12,7 +12,19 @@ The core idea: **the AI talks, the code decides.** The model can ask to book or 
 
 ▶️ **[Watch the demo video](https://youtu.be/KtpIvGZpo5M)** (1:49)
 
-A live version is running for reviewers. Ask me for a tester login.
+A live version is running at [eye-clinic-assistant.vercel.app](https://eye-clinic-assistant.vercel.app): the front page explains the project, and the assistant itself is at [/assistant](https://eye-clinic-assistant.vercel.app/assistant). The front page shows at once; only the chat waits for the free server to wake up. Ask me for a tester login.
+
+[A 90-second walkthrough script](docs/recording-script.md) follows one visit from booking to the patient asking about their care plan.
+
+| Front page | The doctor writes a care plan |
+|---|---|
+| ![The front page](docs/screenshots/front-1440.png) | ![The care plan editor on the doctor's schedule](docs/screenshots/care-plan-editor-1440.png) |
+
+| The private link on a phone | Asking the assistant later |
+|---|---|
+| ![The care plan opened from the email link](docs/screenshots/plan-link-390.png) | ![The assistant showing the plan the doctor sent](docs/screenshots/chat-care-plan-390.png) |
+
+The screenshots are taken by a Playwright script (`e2e/screens/capture.spec.ts`) against the seeded test database, so they show made-up patients only.
 
 ## What it does
 
@@ -169,8 +181,8 @@ Data model highlight: an appointment is a sequence of steps, each holding one re
 | API unit and database (Vitest) | 460 |
 | API over HTTP against a real Postgres (Vitest + supertest) | 341 |
 | Agent (pytest) | 32 |
-| Web app (Vitest + Testing Library) | 177 |
-| Browser end to end (Playwright) | 20 |
+| Web app (Vitest + Testing Library) | 184 |
+| Browser end to end (Playwright) | 21 |
 
 The permission tests try routes as each role, and include a patient trying to read and change another patient's appointments, results and profile, over REST, GraphQL and the agent's tools. The care plan tests try every route as each role (including a doctor opening another doctor's patient), tamper with, expire and replace the private link, lock it with five wrong dates of birth, and check that no email, audit entry, stored chat or model tool result contains an item name or direction. One browser test follows a plan from the doctor sending it, to the patient opening the link on a phone, to the front desk seeing "Opened".
 
