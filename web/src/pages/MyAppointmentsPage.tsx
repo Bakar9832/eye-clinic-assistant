@@ -45,7 +45,7 @@ export function MyAppointmentsPage() {
               <Link to="/calendar" className="rounded-lg bg-accent px-3.5 py-1.5 font-medium text-white hover:bg-accent-hover">
                 Book an appointment
               </Link>
-              <Link to="/" className="rounded-lg border border-line bg-white px-3.5 py-1.5 text-ink hover:border-slate-400">
+              <Link to="/assistant" className="rounded-lg border border-line bg-white px-3.5 py-1.5 text-ink hover:border-slate-400">
                 Ask the assistant
               </Link>
             </div>

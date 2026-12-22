@@ -5,7 +5,7 @@ import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 
 const OUT = process.env.SCREENS_DIR ?? path.resolve(import.meta.dirname, '..', '..', 'docs', 'screenshots');
-const CHAT = '/';
+const CHAT = '/assistant';
 const PATIENT_PASSWORD = process.env.SEED_PATIENT_PASSWORD!;
 const STAFF_PASSWORD = process.env.SEED_STAFF_PASSWORD!;
 const SIZES = [
@@ -50,6 +50,22 @@ async function staffLogIn(page: Page, email: string) {
 
 test.describe.configure({ mode: 'serial' });
 
+test('front page: full length at both widths, and the 1200x630 share image', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  for (const size of SIZES) {
+    await page.setViewportSize(size);
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: path.join(OUT, `front-${size.width}.png`) });
+    await page.screenshot({ path: path.join(OUT, `front-full-${size.width}.png`), fullPage: true });
+  }
+  if (process.env.OG_IMAGE) {
+    await page.setViewportSize({ width: 1200, height: 630 });
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: process.env.OG_IMAGE });
+  }
+});
+
 test('patient: chat, the care plan card, results', async ({ page }) => {
   await logIn(page, 'demo.patient@example.com');
   await page.goto(CHAT);
@@ -89,7 +105,7 @@ test('doctor: the schedule and the care plan editor; patient: the private link',
   const name = (await row.getByRole('link').first().textContent())!.trim();
   await row.getByRole('button', { name: 'Add care plan' }).click();
   await page.getByRole('button', { name: 'Dry eye care' }).click();
-  await row.scrollIntoViewIfNeeded();
+  await page.getByRole('listitem').filter({ hasText: name }).first().scrollIntoViewIfNeeded();
   await shot(page, 'care-plan-editor');
   await page.getByRole('button', { name: 'Preview and send' }).click();
   await shot(page, 'care-plan-preview');

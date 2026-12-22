@@ -7,7 +7,7 @@ import { useApp } from '../app-context';
 import { ZoneSelect } from './ZoneSelect';
 
 const nav = [
-  { to: '/', label: 'Chat', icon: MessageSquare },
+  { to: '/assistant', label: 'Chat', icon: MessageSquare },
   { to: '/calendar', label: 'Book', icon: CalendarDays },
   { to: '/my', label: 'My appointments', icon: CalendarCheck },
   { to: '/results', label: 'Results', icon: FileText },
@@ -91,7 +91,6 @@ export function Layout() {
               <NavLink
                 key={item.to}
                 to={item.to}
-                end={item.to === '/'}
                 className={({ isActive }) =>
                   `flex items-center gap-3 rounded-lg px-3 py-2.5 ${isActive ? 'bg-accent-soft font-medium text-accent' : 'text-ink-muted hover:bg-white hover:text-ink'}`
                 }
@@ -118,7 +117,6 @@ export function Layout() {
             <NavLink
               key={item.to}
               to={item.to}
-              end={item.to === '/'}
               className={({ isActive }) =>
                 `flex flex-col items-center gap-0.5 py-2 text-xs ${isActive ? 'font-medium text-accent' : 'text-ink-muted hover:text-ink'}`
               }

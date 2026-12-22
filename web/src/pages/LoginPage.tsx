@@ -21,7 +21,7 @@ export function LoginPage() {
   const { refreshMe } = useApp();
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const next = params.get('next')?.startsWith('/') ? params.get('next')! : '/';
+  const next = params.get('next')?.startsWith('/') ? params.get('next')! : '/assistant';
 
   // "Sign up" in the header opens this page in its create-account mode.
   const wanted: Mode = params.get('mode') === 'signup' ? 'signup' : 'login';

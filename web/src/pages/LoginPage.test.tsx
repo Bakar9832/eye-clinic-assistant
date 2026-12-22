@@ -138,7 +138,7 @@ describe('W8. logging out', () => {
       'GET /me': { body: DEMO },
       'POST /auth/logout': { status: 503, body: { error: 'HTTP_503', reasons: [] } },
     });
-    renderApp('/');
+    renderApp('/assistant');
 
     await userEvent.click(await screen.findByRole('button', { name: 'Log out' }));
 
@@ -151,7 +151,7 @@ describe('W7. finding your details', () => {
 
   it('the header has a visible "Your details" link to the profile', async () => {
     mockApi({ 'GET /me': { body: DEMO } });
-    renderApp('/');
+    renderApp('/assistant');
     expect(await screen.findByRole('link', { name: 'Your details' })).toHaveAttribute('href', '/profile');
   });
 
@@ -177,7 +177,7 @@ describe('W7. finding your details', () => {
 
   it('a complete profile shows no banner', async () => {
     mockApi({ 'GET /me': { body: DEMO } });
-    renderApp('/');
+    renderApp('/assistant');
     await screen.findByRole('link', { name: 'Your details' });
     expect(screen.queryByRole('link', { name: /Complete your details/ })).not.toBeInTheDocument();
   });
@@ -197,7 +197,7 @@ describe('W4. the time-zone choice', () => {
 
   it('logged out, it is only remembered in the browser', async () => {
     const api = mockApi({});
-    renderApp('/');
+    renderApp('/assistant');
 
     await userEvent.selectOptions(await screen.findByLabelText('Your time zone'), 'Europe/London');
 
@@ -207,7 +207,7 @@ describe('W4. the time-zone choice', () => {
 
   it("a logged-in patient's saved zone follows them to a new browser", async () => {
     mockApi({ 'GET /me': { body: { ...DEMO, timezone: 'Pacific/Auckland' } } });
-    renderApp('/');
+    renderApp('/assistant');
     expect(await screen.findByDisplayValue(/Auckland/)).toBeInTheDocument();
   });
 });

@@ -56,7 +56,7 @@ async function speakButton() {
 describe('voice input in the chat', () => {
   it('WV1. records, uploads, and puts the text in the box to check; nothing is sent by itself', async () => {
     const api = mockApi({ 'GET /me': { body: DEMO }, 'POST /voice/transcribe': { body: { text: 'Book an eye test on Friday' } } });
-    renderApp('/');
+    renderApp('/assistant');
 
     await userEvent.click(await speakButton());
     expect(await screen.findByText(/Recording/)).toBeInTheDocument();
@@ -78,7 +78,7 @@ describe('voice input in the chat', () => {
 
   it('WV2. spoken text goes after what was already typed', async () => {
     mockApi({ 'GET /me': { body: DEMO }, 'POST /voice/transcribe': { body: { text: 'with Dr Ayesha' } } });
-    renderApp('/');
+    renderApp('/assistant');
     const speak = await speakButton();
     await userEvent.type(screen.getByLabelText('Message'), 'Book an eye test');
 
@@ -92,7 +92,7 @@ describe('voice input in the chat', () => {
       throw new DOMException('Permission denied', 'NotAllowedError');
     });
     const api = mockApi({ 'GET /me': { body: DEMO } });
-    renderApp('/');
+    renderApp('/assistant');
 
     await userEvent.click(await speakButton());
     expect(await screen.findByRole('alert')).toHaveTextContent(VOICE_TEXT.denied);
@@ -101,7 +101,7 @@ describe('voice input in the chat', () => {
 
   it('WV4. a guest is asked to log in; the microphone is not touched', async () => {
     mockApi({});
-    renderApp('/');
+    renderApp('/assistant');
 
     await userEvent.click(await speakButton());
     expect(await screen.findByRole('alert')).toHaveTextContent(VOICE_TEXT.loginFirst);
@@ -114,7 +114,7 @@ describe('voice input in the chat', () => {
       'GET /me': { body: DEMO },
       'POST /voice/transcribe': { status: 503, body: { error: 'VOICE_BUSY', reasons: [{ code: 'VOICE_BUSY', message: busy }] } },
     });
-    renderApp('/');
+    renderApp('/assistant');
 
     await userEvent.click(await speakButton());
     await userEvent.click(await screen.findByRole('button', { name: 'Stop recording' }));
@@ -124,7 +124,7 @@ describe('voice input in the chat', () => {
 
   it('WV6. stops by itself after 60 seconds', async () => {
     const api = mockApi({ 'GET /me': { body: DEMO }, 'POST /voice/transcribe': { body: { text: 'A long message' } } });
-    renderApp('/');
+    renderApp('/assistant');
     const speak = await speakButton();
 
     vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -146,7 +146,7 @@ describe('voice input in the chat', () => {
 
   it('WV7. works from the keyboard: Space starts, Enter stops', async () => {
     mockApi({ 'GET /me': { body: DEMO }, 'POST /voice/transcribe': { body: { text: 'Hello' } } });
-    renderApp('/');
+    renderApp('/assistant');
     const speak = await speakButton();
 
     speak.focus();
@@ -160,7 +160,7 @@ describe('voice input in the chat', () => {
   it('WV8. no button where the browser cannot record', async () => {
     vi.stubGlobal('MediaRecorder', undefined);
     mockApi({ 'GET /me': { body: DEMO } });
-    renderApp('/');
+    renderApp('/assistant');
     await waitFor(() => expect(screen.getByLabelText('Message')).toBeEnabled());
     expect(screen.queryByRole('button', { name: 'Speak instead of typing' })).not.toBeInTheDocument();
   });
