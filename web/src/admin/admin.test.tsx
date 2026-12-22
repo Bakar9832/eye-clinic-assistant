@@ -34,6 +34,7 @@ const item = (over: Partial<ScheduleItem>): ScheduleItem => ({
   mergedIntoId: null,
   examinedByMe: true,
   hasOutcome: false,
+  carePlan: 'NONE',
   ...over,
 });
 
@@ -198,6 +199,18 @@ describe('A6. handoffs', () => {
     expect(screen.getByText('Guest (not logged in)')).toBeInTheDocument();
     await userEvent.click(screen.getAllByRole('button', { name: 'Mark as handled' })[0]);
     expect(api.calls.some((c) => c.method === 'POST' && c.path === '/staff/handoffs/h1/close')).toBe(true);
+  });
+});
+
+describe('A6d. a no-show task', () => {
+  it('is listed with its own label (the page used to crash on one)', async () => {
+    staffApi(RECEPTION, {
+      'GET /staff/handoffs': {
+        body: [{ id: 'h9', reason: 'Missed their 11:00 follow-up.', kind: 'NO_SHOW', preferredTime: null, status: 'OPEN', createdAt: '2030-01-07T06:30:00.000Z', conversationId: null, patient: { fullName: 'Kamran Shah', email: 'k@example.com' } }],
+      },
+    });
+    renderApp('/admin/handoffs');
+    expect(await screen.findByRole('listitem', { name: 'No-show Kamran Shah' })).toBeInTheDocument();
   });
 });
 

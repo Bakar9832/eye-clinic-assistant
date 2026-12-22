@@ -8,6 +8,7 @@ import { httpError } from '../http/http-error.js';
 import { OutcomesService } from '../outcomes/outcomes.service.js';
 import { Requires } from '../auth/permissions.js';
 import { CurrentStaff, scheduleScope, StaffGuard, type StaffActor } from './staff.guard.js';
+import { carePlanWord } from '../care-plans/care-plans.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { handoffState } from '../audit/snapshots.js';
 
@@ -57,6 +58,8 @@ export class StaffClinicController {
         appointmentType: { select: { code: true, name: true, steps: { select: { resourceKind: true } } } },
         allocations: { include: { resource: { select: { id: true, kind: true, displayName: true } } } },
         outcome: { select: { id: true } },
+        // The status word only: the items never leave the care plan routes.
+        carePlan: { select: { status: true, firstOpenedAt: true } },
       },
     });
 
@@ -83,6 +86,7 @@ export class StaffClinicController {
         // For a doctor: is this one of their own exams (the only ones they may record)?
         examinedByMe: staff.resourceId !== null && examOf(a)?.id === staff.resourceId,
         hasOutcome: a.outcome !== null,
+        carePlan: carePlanWord(a.carePlan),
         // Booked in a chat that mentioned urgent symptoms: staff should contact the patient.
         attentionReason: a.attentionReason,
       })),

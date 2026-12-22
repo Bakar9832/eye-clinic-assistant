@@ -30,6 +30,9 @@ import { Requires } from '../auth/permissions.js';
 import { CurrentStaff, StaffGuard, type StaffActor } from '../staff/staff.guard.js';
 import { AdminService } from './admin.service.js';
 
+/** The same rule as the clinic_settings CHECK constraints. */
+const PHONE = /^\+?[0-9][0-9 ()-]{5,29}$/;
+
 class SettingsDto {
   @IsOptional() @IsString() @Length(1, 100) name?: string;
   /** Where the clinic is. Viewers' own zones are separate and come from their browsers. */
@@ -37,6 +40,9 @@ class SettingsDto {
   @IsOptional() @IsIn([5, 10, 15, 20, 30, 60], { message: 'slotGridMin must be 5, 10, 15, 20, 30 or 60' }) slotGridMin?: number;
   @IsOptional() @IsBoolean() offerRecheckAfterNewPrescription?: boolean;
   @IsOptional() @IsInt() @Min(1) @Max(720) outcomeEditWindowHours?: number;
+  /** Shown on care plans. Digits, spaces, dashes and brackets, with an optional leading +. */
+  @IsOptional() @Matches(PHONE, { message: 'clinicPhone must be a phone number like +92 51 0000 100' }) clinicPhone?: string;
+  @IsOptional() @Matches(PHONE, { message: 'emergencyPhone must be a phone number like +92 51 0000 199' }) emergencyPhone?: string;
   // Guardrails. 0 = off for the per-day limit, the chat cap and the stall threshold.
   @IsOptional() @IsInt() @Min(0) @Max(10) maxAppointmentsPerDay?: number;
   @IsOptional() @IsInt() @Min(1) @Max(50) bookingActionLimit?: number;
@@ -140,6 +146,8 @@ export class AdminController {
       slotGridMin: s.slotGridMin,
       offerRecheckAfterNewPrescription: s.offerRecheckAfterNewPrescription,
       outcomeEditWindowHours: s.outcomeEditWindowHours,
+      clinicPhone: s.clinicPhone,
+      emergencyPhone: s.emergencyPhone,
       maxAppointmentsPerDay: s.maxAppointmentsPerDay,
       bookingActionLimit: s.bookingActionLimit,
       bookingActionWindowMin: s.bookingActionWindowMin,

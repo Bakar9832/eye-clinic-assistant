@@ -53,6 +53,9 @@ model ClinicSetting {
   offerRecheckAfterNewPrescription Boolean @default(false) @map("offer_recheck_after_new_prescription")
   /// How long after first recording an outcome its doctor may still correct it.
   outcomeEditWindowHours Int @default(72) @map("outcome_edit_window_hours")
+  /// Shown on a care plan: who to call with questions, and the line for emergencies. Made up.
+  clinicPhone    String @default("+92 51 0000 100") @map("clinic_phone")
+  emergencyPhone String @default("+92 51 0000 199") @map("emergency_phone")
   /// The appointment reminder email goes out this many hours before the start.
   reminderHoursBefore Int @default(24) @map("reminder_hours_before")
   /// The yearly check-up email goes out this many months after the last annual-type visit.
@@ -116,6 +119,7 @@ model StaffUser {
   passwordHash String?   @map("password_hash")
   sessions    Session[]
   outcomes    Outcome[]
+  carePlans   CarePlan[]
 
   @@map("staff_users")
 }
@@ -339,6 +343,7 @@ model Appointment {
   attentionReason   String?              @map("attention_reason")
   allocations       ResourceAllocation[]
   outcome           Outcome?
+  carePlan          CarePlan?
   notifications     Notification[]
 
   @@index([patientId])
@@ -349,6 +354,8 @@ enum NotificationType {
   APPOINTMENT_REMINDER
   ANNUAL_CHECKUP
   GLASSES_READY
+  /// "Your care plan is ready", with the private link. Never the items.
+  CARE_PLAN_READY
 }
 
 /// One email the clinic sends on its own (not login codes). The row is written BEFORE
@@ -429,6 +436,92 @@ model OfferShown {
 
   @@unique([offerId, outcomeId])
   @@map("offers_shown")
+}
+
+/// What kind of thing a care item is. There is deliberately no kind for prescription
+/// medicines: a care plan holds only the clinic's own non-prescription items.
+enum CareItemKind {
+  DROPS
+  LID_CARE
+  COMPRESS
+  LENS_CARE
+  OTHER
+}
+
+/// One non-prescription item the clinic recommends, e.g. "Lubricating eye drops,
+/// preservative-free". Generic names only, never brands. The admin keeps the list;
+/// a doctor picks from it and can't type a product of their own.
+model CareItem {
+  id                String       @id @default(uuid()) @db.Uuid
+  /// e.g. LUBRICATING_DROPS_PF. Fixed once made: quick starts refer to it.
+  code              String       @unique
+  name              String
+  kind              CareItemKind
+  /// Filled in when a doctor picks the item; they may change it for one patient. 1-300 characters.
+  defaultDirections String       @map("default_directions")
+  /// false = no longer offered. Old plans keep their own copy, so they still read the same.
+  active            Boolean      @default(true)
+  planItems         CarePlanItem[]
+
+  @@map("care_items")
+}
+
+enum CarePlanStatus {
+  /// Being written by the doctor. The patient can't see it.
+  DRAFT
+  /// Sent to the patient: the link works (for this version).
+  SENT
+}
+
+/// The doctor's after-visit care plan for one exam. Only the doctor who did the exam
+/// writes, corrects or sends it, and only once the exam has an outcome. Staff and
+/// admins see only whether it was sent and opened, never what it says.
+model CarePlan {
+  id                String         @id @default(uuid()) @db.Uuid
+  appointmentId     String         @unique @map("appointment_id") @db.Uuid
+  appointment       Appointment    @relation(fields: [appointmentId], references: [id])
+  status            CarePlanStatus @default(DRAFT)
+  /// Raised by every correction after sending. The link carries it, so an older link stops working.
+  version           Int            @default(1)
+  createdByStaffId  String         @map("created_by_staff_id") @db.Uuid
+  createdBy         StaffUser      @relation(fields: [createdByStaffId], references: [id])
+  createdAt         DateTime       @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime       @map("updated_at") @db.Timestamptz(3)
+  /// The first send: the correction window is measured from it, so corrections can't keep it open.
+  firstSentAt       DateTime?      @map("first_sent_at") @db.Timestamptz(3)
+  /// The latest send (first, correction or "send again"). The link expires 30 days after it.
+  sentAt            DateTime?      @map("sent_at") @db.Timestamptz(3)
+  /// How many times it was sent. Part of the email's dedupe key: one email per send.
+  sendCount         Int            @default(0) @map("send_count")
+  /// When the patient first opened it (by link, under Results or in the chat).
+  firstOpenedAt     DateTime?      @map("first_opened_at") @db.Timestamptz(3)
+  /// Wrong dates of birth on the link since it was last sent. The 5th locks it.
+  dobFailedAttempts Int            @default(0) @map("dob_failed_attempts")
+  /// The link refuses to open until the doctor sends the plan again.
+  lockedAt          DateTime?      @map("locked_at") @db.Timestamptz(3)
+  items             CarePlanItem[]
+
+  @@map("care_plans")
+}
+
+/// One line of a care plan. The name and directions are copied in when the plan is
+/// saved, so editing or retiring the item later never changes a plan already written.
+model CarePlanItem {
+  id         String   @id @default(uuid()) @db.Uuid
+  carePlanId String   @map("care_plan_id") @db.Uuid
+  carePlan   CarePlan @relation(fields: [carePlanId], references: [id], onDelete: Cascade)
+  /// 1 = shown first.
+  position   Int
+  careItemId String   @map("care_item_id") @db.Uuid
+  careItem   CareItem @relation(fields: [careItemId], references: [id])
+  /// The item's name when saved.
+  name       String
+  /// The doctor's directions for this patient, as saved. 1-300 characters.
+  directions String
+
+  @@unique([carePlanId, position])
+  @@unique([carePlanId, careItemId])
+  @@map("care_plan_items")
 }
 
 enum HandoffStatus {

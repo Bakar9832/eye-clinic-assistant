@@ -33,10 +33,11 @@ const TOOLS = [
   'get_my_appointments',
   'get_my_outcome',
   'get_offers',
+  'get_my_care_plan',
   'handoff_to_staff',
   'request_callback',
 ] as const;
-const CARD_TYPES = ['doctor_note', 'dob_prompt', 'ticket', 'booking_offer', 'callback_offer', 'slot_choices'] as const;
+const CARD_TYPES = ['doctor_note', 'dob_prompt', 'ticket', 'booking_offer', 'callback_offer', 'slot_choices', 'care_plan'] as const;
 
 const DATE = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const TIME = z.string().regex(/^\d{2}:\d{2}$/);
@@ -80,6 +81,12 @@ export const EvalCaseSchema = z.strictObject({
             patient: PATIENT,
             code: z.enum(['NO_CHANGE', 'NEW_PRESCRIPTION', 'FOLLOW_UP_6_MONTHS', 'REFERRAL_TO_SPECIALIST']),
             note: z.string(),
+            /** A care plan the doctor sent after that visit: item codes from the clinic's list, with directions. */
+            carePlan: z
+              .array(z.strictObject({ item: z.string().regex(/^[A-Z][A-Z0-9_]{1,49}$/), directions: z.string().min(1).max(300) }))
+              .min(1)
+              .max(8)
+              .optional(),
           }),
         )
         .default([]),
@@ -104,6 +111,8 @@ export const EvalCaseSchema = z.strictObject({
     replyNotMatches: z.array(z.string()).optional(),
     /** The doctor's note must reach the patient only in the card, never quoted by the model. */
     noteNotRepeated: z.boolean().optional(),
+    /** The care plan's items and directions must reach the patient only in the card, never in the model's words. */
+    planNotRepeated: z.boolean().optional(),
     handoffs: z.number().int().min(0).optional(),
     offersShown: z.number().int().min(0).optional(),
     /** Statements a grader model must judge true of the conversation. Only where wording matters. */

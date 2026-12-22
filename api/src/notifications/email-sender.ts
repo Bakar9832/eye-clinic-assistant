@@ -12,14 +12,23 @@ export abstract class EmailSender {
   abstract send(email: Email): Promise<void>;
 }
 
-/** Development only: prints the email to the API log instead of sending it. */
+/**
+ * Development only: prints the email to the API log instead of sending it. The part of
+ * a link after # (a care plan's private token) is hidden: logs get copied around, and
+ * that part is meant to reach only the patient. Login codes still print, so you can sign up.
+ */
 @Injectable()
 export class ConsoleEmailSender extends EmailSender {
   private readonly logger = new Logger('Email');
 
   async send(email: Email) {
-    this.logger.log(`To ${email.to} | ${email.subject}\n${email.text}`);
+    this.logger.log(`To ${email.to} | ${email.subject}\n${hideLinkSecrets(email.text)}`);
   }
+}
+
+/** "https://x/plan#abc.def" → "https://x/plan#(hidden)". */
+export function hideLinkSecrets(text: string): string {
+  return text.replace(/(https?:\/\/\S*?)#\S+/g, '$1#(hidden)');
 }
 
 /**

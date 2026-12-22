@@ -49,6 +49,7 @@ jobs:
       EVAL_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/eyeClinicAssistant_eval?schema=public
       AUTH_SECRET: ci-only-auth-secret
       AGENT_TOKEN_SECRET: ci-only-agent-token-secret
+      CARE_PLAN_TOKEN_SECRET: ci-only-care-plan-token-secret
       AGENT_SERVICE_KEY: ci-only-agent-service-key
       AGENT_URL: http://127.0.0.1:8999
       LLM_API_KEY: ${{ secrets.LLM_API_KEY }}

@@ -2,18 +2,26 @@ import { Skeleton } from '../components/Skeleton';
 import { useQuery } from '@tanstack/react-query';
 import { DateTime } from 'luxon';
 import { api, ApiError, errorText } from '../api/client';
-import type { Result } from '../api/types';
+import type { MyCarePlan, Result } from '../api/types';
+import { CarePlanView } from '../components/CarePlanView';
 import { useApp } from '../app-context';
 import { DobCard, DoctorNoteCard } from '../components/cards';
 import { LoginNeeded } from '../components/Layout';
 
-/** The latest result: the date-of-birth box first, then the doctor's note exactly as written. */
+/** The latest result: the date-of-birth box first, then the doctor's note exactly as written, then any care plan. */
 export function ResultsPage() {
-  const { me } = useApp();
+  const { me, clinic } = useApp();
   const result = useQuery({
     queryKey: ['my-result'],
     queryFn: () => api<Result>('/me/outcome'),
     enabled: !!me,
+    retry: false,
+  });
+  // Asked for only once the results are unlocked: it sits behind the same date-of-birth check.
+  const carePlan = useQuery({
+    queryKey: ['my-care-plan'],
+    queryFn: () => api<MyCarePlan>('/me/care-plan'),
+    enabled: !!me && !!result.data,
     retry: false,
   });
 
@@ -40,6 +48,9 @@ export function ResultsPage() {
             Your glasses are ready to collect (since {DateTime.fromISO(r.glassesReadyAt).toFormat('d LLLL')}).
           </p>
         )}
+        {carePlan.error && <p role="alert" className="text-red-700">{errorText(carePlan.error)}</p>}
+        {carePlan.isPending && <Skeleton lines={2} label="Loading your care plan…" />}
+        {carePlan.data?.status === 'READY' && <CarePlanView plan={carePlan.data.plan} zone={clinic?.timezone ?? 'UTC'} />}
       </>
     );
   }

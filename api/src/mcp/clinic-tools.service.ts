@@ -16,6 +16,8 @@ import { ResultsService } from '../results/results.service.js';
 import { SchedulingError } from '../scheduling-error.js';
 import { handoffState } from '../audit/snapshots.js';
 import { CHANGEABLE } from '../appointments/status.js';
+import { CarePlanLinkService } from '../care-plans/care-plan-link.service.js';
+import type { PatientCarePlan } from '../care-plans/care-plan-view.js';
 
 /** Shown by the web page next to the agent's reply, straight from the tool. Never sent to the LLM. */
 export type Card =
@@ -28,7 +30,19 @@ export type Card =
   // Added by the chat (not a tool) when a conversation stalls: a button to ask for a call back.
   | { type: 'callback_offer'; loggedIn: boolean }
   // The free times check_availability found, as buttons. A tap books that time from the page.
-  | { type: 'slot_choices'; typeCode: string; typeName: string; slots: { start: string; doctorId: string | null; doctor: string | null }[] };
+  | { type: 'slot_choices'; typeCode: string; typeName: string; slots: { start: string; doctorId: string | null; doctor: string | null }[] }
+  // The doctor's care plan, in full, for the patient to read. The model gets only that it exists.
+  // Saved in the chat history with plan: null (see storedCards), so the page then links to Results.
+  | { type: 'care_plan'; plan: PatientCarePlan | null };
+
+/**
+ * Cards as saved with a chat message. A care plan is kept out: the history route has no
+ * date-of-birth check, and a saved copy would outlive a correction. The page shows a link
+ * to Results in its place.
+ */
+export function storedCards(cards: Card[]): Card[] {
+  return cards.map((c) => (c.type === 'care_plan' ? { type: 'care_plan', plan: null } : c));
+}
 
 /** What a tool returns: `data` goes to the model, `cards` go to the page. */
 export interface ToolResult {
@@ -88,6 +102,7 @@ export const TOOL_INPUTS = {
   get_my_appointments: z.strictObject({}),
   get_my_outcome: z.strictObject({}),
   get_offers: z.strictObject({}),
+  get_my_care_plan: z.strictObject({}),
   handoff_to_staff: z.strictObject({
     reason: z.string().min(1).max(500).describe('What the patient needs, in a sentence, for a member of staff.'),
   }),
@@ -147,6 +162,10 @@ export const TOOL_DESCRIPTIONS: Record<ToolName, string> = {
   get_offers:
     "Offers that fit the logged-in patient's latest result, each shown only once. Needs the date-of-birth check. " +
     'Mention an offer once, briefly; never push it.',
+  get_my_care_plan:
+    "Whether the logged-in patient's doctor sent them a care plan after their latest visit (the visit date and how many " +
+    'items). Needs the date-of-birth check. The plan itself is shown to the patient in a card; you never see it. ' +
+    'Never name, repeat, explain or change any item or direction. For questions about it, or a different product, offer a call back.',
   handoff_to_staff:
     'Pass the conversation to clinic staff: medical questions, complaints, anything you are unsure about. No login needed.',
   request_callback:
@@ -194,6 +213,7 @@ export class ClinicToolsService {
     private readonly offers: OffersService,
     private readonly audit: AuditService,
     private readonly clock: Clock,
+    private readonly carePlans: CarePlanLinkService,
   ) {}
 
   /** The tool inputs to advertise, with the active appointment types as of now. */
@@ -246,6 +266,8 @@ export class ClinicToolsService {
         return this.myOutcome(who);
       case 'get_offers':
         return this.myOffers(who);
+      case 'get_my_care_plan':
+        return this.myCarePlan(who);
       case 'handoff_to_staff':
         return this.handoff(args, who);
       case 'request_callback':
@@ -518,6 +540,39 @@ export class ClinicToolsService {
     if (!(await this.results.isUnlocked(who.sessionId))) return dobRequired();
     const offers = await this.offers.takeUnshown(patientId, this.actor(who));
     return { data: { offers: offers.map((o) => ({ title: o.title, description: o.description })) } };
+  }
+
+  /**
+   * The care plan, like the doctor's note: the model learns only that there is one, when
+   * the visit was and how many items it has. The items and directions go only to the page,
+   * in a card, so the model can't repeat, explain or change them: it never has them.
+   */
+  private async myCarePlan(who: AgentIdentity): Promise<ToolResult> {
+    const patientId = this.patient(who);
+    if (!(await this.results.isUnlocked(who.sessionId))) return dobRequired();
+
+    const plan = await this.carePlans.latestFor(patientId, this.actor(who), 'CHAT', this.clock.now());
+    if (!plan) {
+      return {
+        data: {
+          status: 'NONE',
+          instruction: 'There is no care plan from the doctor. Recommend nothing yourself; offer a call back from staff (request_callback).',
+        },
+      };
+    }
+    const { timezone } = await this.settings();
+    return {
+      // Selected one by one, so nothing from the plan's items can slip in here.
+      data: {
+        status: 'READY',
+        visit_date: DateTime.fromISO(plan.visit.date, { zone: timezone }).toISODate(),
+        item_count: plan.items.length,
+        note:
+          "The plan is shown to the patient in a card. Point them to it; don't name, repeat, summarise or explain any item " +
+          'or direction. For questions about it, or to use something different, offer a call back from staff.',
+      },
+      cards: [{ type: 'care_plan', plan }],
+    };
   }
 
   // --- Helpers ---------------------------------------------------------------

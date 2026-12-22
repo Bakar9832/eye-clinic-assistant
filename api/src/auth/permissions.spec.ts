@@ -16,6 +16,7 @@ const EXPECTED: Record<Role, Permission[]> = {
     'appointment.book_own',
     'appointment.change_own',
     'results.view_own',
+    'careplan.view_own',
     'callback.request_own',
     'voice.transcribe',
   ],
@@ -36,13 +37,31 @@ const EXPECTED: Record<Role, Permission[]> = {
     'glasses.manage',
     'patient.view_profile',
     'schedule.view_all',
+    'careplan.view_status',
+    'careplan.share_link',
   ],
-  DOCTOR: ['account.self', 'patient.view_profile', 'schedule.view_own', 'outcome.record'],
+  DOCTOR: [
+    'account.self',
+    'patient.view_profile',
+    'schedule.view_own',
+    'outcome.record',
+    'careplan.write',
+    'careplan.view_status',
+    'careplan.share_link',
+  ],
   // ADMIN: all of STAFF's, plus the clinic's administration. Not the doctor's clinical
-  // work (outcomes) and not a patient's own actions: those come from a patient session.
+  // work (outcomes), not a patient's own actions (those come from a patient session),
+  // and not a care plan's link: an admin sees only whether a plan was sent and opened.
   ADMIN: [] as Permission[],
 };
-EXPECTED.ADMIN = [...EXPECTED.STAFF, 'staff.manage', 'schedule.manage', 'settings.manage', 'auditlog.view'];
+EXPECTED.ADMIN = [
+  ...EXPECTED.STAFF.filter((p) => p !== 'careplan.share_link'),
+  'staff.manage',
+  'schedule.manage',
+  'settings.manage',
+  'auditlog.view',
+  'careitem.manage',
+];
 
 describe('permission map (one place for who may do what)', () => {
   it.each(Object.keys(EXPECTED) as Role[])('%s has exactly its permissions', (role) => {
@@ -71,7 +90,15 @@ describe('permission map (one place for who may do what)', () => {
   // not clinical work. "_own" actions are a patient's (identity from the session).
   it('ADMIN has every permission except clinical and patient-own ones', () => {
     expect(can('ADMIN', 'outcome.record')).toBe(false);
+    expect(can('ADMIN', 'careplan.write')).toBe(false);
     expect(can('ADMIN', 'appointment.view_own')).toBe(false);
+  });
+
+  it('only a DOCTOR writes care plans; the front desk and admins see only their status', () => {
+    expect((['PATIENT', 'STAFF', 'DOCTOR', 'ADMIN'] as Role[]).filter((r) => can(r, 'careplan.write'))).toEqual(['DOCTOR']);
+    expect((['PATIENT', 'STAFF', 'DOCTOR', 'ADMIN'] as Role[]).filter((r) => can(r, 'careplan.view_own'))).toEqual(['PATIENT']);
+    expect((['PATIENT', 'STAFF', 'DOCTOR', 'ADMIN'] as Role[]).filter((r) => can(r, 'careitem.manage'))).toEqual(['ADMIN']);
+    expect((['PATIENT', 'STAFF', 'DOCTOR', 'ADMIN'] as Role[]).filter((r) => can(r, 'careplan.share_link'))).toEqual(['STAFF', 'DOCTOR']);
   });
 });
 

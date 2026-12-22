@@ -24,6 +24,8 @@ const apiEnv = {
   NODE_ENV: 'development',
   AUTH_SECRET: 'e2e-only-auth-secret',
   AGENT_TOKEN_SECRET: 'e2e-only-agent-token-secret',
+  CARE_PLAN_TOKEN_SECRET: 'e2e-only-care-plan-token-secret',
+  PUBLIC_WEB_URL: `http://127.0.0.1:${PORTS.web}`,
   AGENT_SERVICE_KEY,
   AGENT_URL: `http://127.0.0.1:${PORTS.agent}`,
   SMTP_HOST: '',

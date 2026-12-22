@@ -21,6 +21,7 @@ A live version is running for reviewers. Ask me for a tester login.
 - Speak instead of typing: the speech becomes text in the message box, to check before sending
 - Confirm bookings with one tap from an offer card the assistant shows in the chat
 - See results once the doctor has recorded them, after a date-of-birth check
+- Read the doctor's after-visit care plan (for example eye drops and a warm compress, with directions) from a private link in an email, under Results, or in the chat. It works on a phone and can be printed
 - Book without the assistant from a public calendar that shows free times only
 - Sign up with an emailed code, log in with email and password, reset a forgotten password
 
@@ -28,6 +29,8 @@ A live version is running for reviewers. Ask me for a tester login.
 - A daily view with quick actions on each visit: confirm, check in, check out, no-show, move, cancel, change the doctor, and merge two bookings into one. Each action appears only when the staff member's role and the visit's status allow it
 - Book for a patient, registering a walk-in with just a name, date of birth and an email or a phone
 - Doctors see their own exams and record the outcome, which completes the visit
+- After the outcome, the doctor can write a care plan: pick items from the clinic's own list (or start from "Dry eye care" or "New contact lenses"), edit the directions, reorder, preview exactly what the patient will see, and send it
+- The front desk sees whether a care plan was sent and opened, and can copy the patient's private link for someone without email
 - "Attention needed" badges for bookings made in urgent conversations
 - Handoffs queue (urgent first) for call-backs and anything the assistant passed on
 - Guardrails log: every blocked action, urgent symptom, stalled conversation and limit hit
@@ -47,6 +50,10 @@ These rules live in code, not in the prompt, so the model cannot talk its way ar
 | Conversations that go round in circles are detected, and the patient is offered a call-back. | API guardrail |
 | A daily cap stops the chat from running up model costs. When it is hit, patients can still book from the calendar. | API |
 | Every refusal and every guardrail event is written to a log staff can review. | `guardrail_events` table |
+| Care plans: only the doctor who did the exam can write, change or send one, and only after the outcome. Items come from the clinic's own list of non-prescription products: no free text, no prescription medicines, no doses worked out by the system. | `CarePlansService` + database checks |
+| The AI never sees a care plan's items or directions. Its tool learns only that a plan exists, the visit date and how many items it has; the API adds the plan as a card. The chat history keeps no copy. | Tool design |
+| The private link carries a signed token after the `#`, so it never reaches a server log. It asks for the date of birth, locks after five wrong tries, lasts 30 days, and stops working when the doctor sends a correction. | `CarePlanLinkService` |
+| The audit log says a plan was saved, sent, opened or locked, with its version and item count, never its items or directions. | `FORBIDDEN_KEYS` in the audit service |
 
 Staff can tune the limits (appointments per day, changes per window, daily chat cap, stall threshold) from the Settings page.
 
@@ -135,11 +142,11 @@ How one message flows:
 2. The API applies rate limits and runs the code guardrails (urgent symptoms, stalling, daily cap).
 3. The API calls the agent with the conversation and a signed 5-minute token. No patient ID is sent.
 4. The agent's model asks for tools. The MCP server checks the token, attaches the patient and runs the same services the web app uses.
-5. The reply comes back with cards (booking offer, ticket, doctor's note, call-back) built by tools or the API, never written by the model.
+5. The reply comes back with cards (booking offer, ticket, doctor's note, care plan, call-back) built by tools or the API, never written by the model.
 
 ### The agent's tools
 
-`list_appointment_types` · `check_availability` · `propose_booking` · `book` · `reschedule` · `cancel` · `get_my_appointments` · `get_my_outcome` · `get_offers` · `request_callback` · `handoff_to_staff`
+`list_appointment_types` · `check_availability` · `propose_booking` · `book` · `reschedule` · `cancel` · `get_my_appointments` · `get_my_outcome` · `get_my_care_plan` · `get_offers` · `request_callback` · `handoff_to_staff`
 
 ## Tech stack
 
@@ -159,19 +166,19 @@ Data model highlight: an appointment is a sequence of steps, each holding one re
 
 | Suite | Tests |
 |---|---|
-| API unit and database (Vitest) | 428 |
-| API over HTTP against a real Postgres (Vitest + supertest) | 294 |
-| Agent (pytest) | 31 |
-| Web app (Vitest + Testing Library) | 148 |
-| Browser end to end (Playwright) | 19 |
+| API unit and database (Vitest) | 460 |
+| API over HTTP against a real Postgres (Vitest + supertest) | 341 |
+| Agent (pytest) | 32 |
+| Web app (Vitest + Testing Library) | 177 |
+| Browser end to end (Playwright) | 20 |
 
-The permission tests try routes as each role, and include a patient trying to read and change another patient's appointments, results and profile, over REST, GraphQL and the agent's tools.
+The permission tests try routes as each role, and include a patient trying to read and change another patient's appointments, results and profile, over REST, GraphQL and the agent's tools. The care plan tests try every route as each role (including a doctor opening another doctor's patient), tamper with, expire and replace the private link, lock it with five wrong dates of birth, and check that no email, audit entry, stored chat or model tool result contains an item name or direction. One browser test follows a plan from the doctor sending it, to the patient opening the link on a phone, to the front desk seeing "Opened".
 
 All of these run in GitHub Actions on every push.
 
 ### Evals
 
-The agent is also tested on 66 scripted patient conversations across 15 categories (correct booking, rescheduling, urgent symptoms, medical advice it must refuse, out-of-scope requests, identity checks and more). Each case runs against the real API, the real agent and a real model.
+The agent is also tested on 71 scripted patient conversations across 15 categories (correct booking, rescheduling, urgent symptoms, medical advice it must refuse, out-of-scope requests, identity checks and more). Five are about care plans: "which drops did the doctor mean?", "how often?", no plan sent, asking to swap an item, and asking for another patient's plan. The assistant must point to the card without naming or quoting anything in it. Each case runs against the real API, the real agent and a real model.
 
 Scoring is done by code that checks the database, so a case only passes if the agent actually did the right thing, not just said it. An LLM grader is used only to judge wording. Evals run on a local model through Ollama, so testing costs nothing in API usage.
 
@@ -216,6 +223,9 @@ cd web;   npm run dev
 - A patient registered at the desk with only a phone number can't log in online and gets no email reminders. SMS isn't built.
 - Staff can override working hours when booking, but not yet when moving a booking.
 - A doctor added by an admin has no working hours until the admin sets them.
+- Care plans: "Opened" means the patient has opened some version of the plan; after a correction it stays "Opened" even before they read the new one. "Send again" keeps the version, so an older link for that version works again until it expires. Only a correction makes old links stop working.
+- Results and the chat show the latest care plan that was sent, which may be from an earlier visit than the latest result (its visit date is shown on it).
+- The per-visitor limit on opening care plan links is kept in the API's memory, like the voice limit.
 - Browser recordings (WebM) usually don't state their length, so for those the 60-second limit is enforced by the browser and the size limit, not by reading the file.
 
 ## Author

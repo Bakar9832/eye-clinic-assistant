@@ -136,6 +136,19 @@ async function main() {
           recordedAt: plusMin(pastStart, 35),
         },
       },
+      // A care plan already sent, so the demo can show it under Results and in the chat.
+      carePlan: {
+        create: {
+          status: 'SENT',
+          createdByStaffId: staff.drAyesha.id,
+          createdAt: plusMin(pastStart, 40),
+          updatedAt: plusMin(pastStart, 40),
+          firstSentAt: plusMin(pastStart, 40),
+          sentAt: plusMin(pastStart, 40),
+          sendCount: 1,
+          items: { create: await demoPlanItems(['LUBRICATING_DROPS_PF', 'WARM_COMPRESS_MASK']) },
+        },
+      },
     },
   });
 
@@ -223,3 +236,13 @@ main()
     process.exitCode = 1;
   })
   .finally(() => prisma.$disconnect());
+
+/** Care plan lines from the clinic's own list, with the list's default directions. */
+async function demoPlanItems(codes: string[]) {
+  const items = await prisma.careItem.findMany({ where: { code: { in: codes } } });
+  return codes.map((code, i) => {
+    const item = items.find((x) => x.code === code);
+    if (!item) throw new Error(`Care item ${code} is not seeded`);
+    return { position: i + 1, careItemId: item.id, name: item.name, directions: item.defaultDirections };
+  });
+}

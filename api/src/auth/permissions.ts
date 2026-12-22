@@ -26,6 +26,7 @@ export const PERMISSIONS = {
   'appointment.book_own': ['PATIENT'],
   'appointment.change_own': ['PATIENT'],
   'results.view_own': ['PATIENT'],
+  'careplan.view_own': ['PATIENT'],
   'callback.request_own': ['PATIENT'],
   'voice.transcribe': ['PATIENT'],
 
@@ -49,14 +50,22 @@ export const PERMISSIONS = {
   'schedule.view_all': ['STAFF', 'ADMIN'],
   'schedule.view_own': ['DOCTOR'],
 
-  // Doctors: only for their own exams (OutcomesService checks the exam is theirs).
+  // Doctors: only for their own exams (ownExam() checks the exam is theirs).
   'outcome.record': ['DOCTOR'],
+  'careplan.write': ['DOCTOR'],
+  // Whether a care plan was sent and opened. Never what it says: only its doctor reads that.
+  'careplan.view_status': ['STAFF', 'DOCTOR', 'ADMIN'],
+  // "Copy link" for a patient with no email: the front desk, or the plan's own doctor
+  // (CarePlansService checks the exam is theirs). Not admins: they see status only.
+  'careplan.share_link': ['STAFF', 'DOCTOR'],
 
   // Running the clinic.
   'staff.manage': ['ADMIN'],
   'schedule.manage': ['ADMIN'],
   'settings.manage': ['ADMIN'],
   'auditlog.view': ['ADMIN'],
+  // The clinic's list of non-prescription care items doctors pick from.
+  'careitem.manage': ['ADMIN'],
 } as const satisfies Record<string, readonly Role[]>;
 
 export type Permission = keyof typeof PERMISSIONS;

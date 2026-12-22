@@ -1,6 +1,6 @@
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { DobCard, DoctorNoteCard, TicketCard } from './cards';
+import { CardView, DobCard, DoctorNoteCard, TicketCard } from './cards';
 import { DEMO, mockApi, renderApp } from '../test/render';
 
 const TRICKY = 'Line one.\n  Indented line: “quoted”, 50% & <b>not html</b> -1.25 👓';
@@ -81,5 +81,32 @@ describe('the date-of-birth box', () => {
     attempts = 4;
     await userEvent.click(screen.getByRole('button', { name: 'Confirm' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('logged out');
+  });
+});
+
+describe('the care plan card (phase 4)', () => {
+  const plan = {
+    clinic: { name: 'Demo Eye Clinic', phone: '+92 51 0000 100', emergencyPhone: '+92 51 0000 199' },
+    visit: { date: '2030-01-07T04:00:00.000Z', type: 'Follow-up visit' },
+    doctorName: 'Dr Ayesha',
+    version: 1,
+    sentAt: '2030-01-07T04:30:00.000Z',
+    edited: false,
+    items: [{ position: 1, name: 'Lubricating eye drops, preservative-free', directions: TRICKY }],
+  };
+
+  it('CP1. shows the plan the API added, directions exactly as written, no print button in the chat', async () => {
+    mockApi({});
+    renderApp('/', <CardView card={{ type: 'care_plan', plan }} onDobVerified={() => {}} />);
+    expect((await screen.findByTestId('care-directions')).textContent).toBe(TRICKY);
+    expect(screen.getByText('Lubricating eye drops, preservative-free')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Print' })).toBeNull();
+  });
+
+  it('CP2. a saved chat has no copy of the plan: it links to Results', async () => {
+    mockApi({});
+    renderApp('/', <CardView card={{ type: 'care_plan', plan: null }} onDobVerified={() => {}} />);
+    expect(await screen.findByRole('link', { name: 'Results' })).toHaveAttribute('href', '/results');
+    expect(screen.queryByTestId('care-directions')).toBeNull();
   });
 });

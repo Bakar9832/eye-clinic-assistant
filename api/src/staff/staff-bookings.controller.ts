@@ -9,6 +9,7 @@ import { PrismaClient } from '../generated/prisma/client.js';
 import { httpError } from '../http/http-error.js';
 import { can, Requires } from '../auth/permissions.js';
 import { CurrentStaff, StaffGuard, type StaffActor } from './staff.guard.js';
+import { carePlanWord } from '../care-plans/care-plans.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { normaliseEmail } from '../auth/auth.service.js';
 import { parseDateOfBirth } from '../me/date-of-birth.js';
@@ -127,6 +128,7 @@ export class StaffBookingsController {
               include: {
                 appointmentType: { select: { code: true, name: true } },
                 allocations: { where: { active: true }, include: { resource: { select: { kind: true, displayName: true } } } },
+                carePlan: { select: { status: true, firstOpenedAt: true, lockedAt: true } },
               },
             },
           },
@@ -149,6 +151,9 @@ export class StaffBookingsController {
         type: a.appointmentType,
         doctor: a.allocations.find((x) => x.resource.kind === 'OPTOMETRIST')?.resource.displayName ?? null,
         mergedIntoId: a.mergedIntoId,
+        // For the front desk: whether the doctor's care plan went out and was read. Never its items.
+        carePlan: carePlanWord(a.carePlan),
+        carePlanLocked: a.carePlan?.lockedAt != null,
       })),
     };
   }

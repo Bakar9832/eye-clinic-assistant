@@ -14,7 +14,7 @@ const RESULT = {
 
 describe('results', () => {
   it('W20. says when the glasses are ready to collect', async () => {
-    mockApi({ 'GET /me': { body: DEMO }, 'GET /me/outcome': { body: { ...RESULT, glassesReadyAt: '2030-01-14T07:00:00.000Z' } } });
+    mockApi({ 'GET /me': { body: DEMO }, 'GET /me/outcome': { body: { ...RESULT, glassesReadyAt: '2030-01-14T07:00:00.000Z' } }, 'GET /me/care-plan': { body: { status: 'NONE' } } });
     renderApp('/results');
 
     expect(await screen.findByText('Your new glasses will make reading easier.')).toBeInTheDocument();
@@ -22,7 +22,7 @@ describe('results', () => {
   });
 
   it('W21. says nothing about glasses before they are ready', async () => {
-    mockApi({ 'GET /me': { body: DEMO }, 'GET /me/outcome': { body: { ...RESULT, glassesReadyAt: null } } });
+    mockApi({ 'GET /me': { body: DEMO }, 'GET /me/outcome': { body: { ...RESULT, glassesReadyAt: null } }, 'GET /me/care-plan': { body: { status: 'NONE' } } });
     renderApp('/results');
 
     expect(await screen.findByText('Your new glasses will make reading easier.')).toBeInTheDocument();

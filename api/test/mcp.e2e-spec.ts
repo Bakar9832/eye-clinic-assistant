@@ -63,7 +63,7 @@ describe('T1. the agent token', () => {
     await expect(mcpClient(t, tampered)).rejects.toThrow();
 
     const client = await mcpClient(t, token);
-    expect((await client.listTools()).tools.length).toBe(11);
+    expect((await client.listTools()).tools.length).toBe(12);
 
     t.clock.advanceMinutes(6);
     await expect(mcpClient(t, token)).rejects.toThrow();
@@ -91,6 +91,7 @@ describe('T3. no tool can be told whose data to use', () => {
         'cancel',
         'check_availability',
         'get_my_appointments',
+        'get_my_care_plan',
         'get_my_outcome',
         'get_offers',
         'handoff_to_staff',
@@ -422,6 +423,103 @@ describe('T6. results through the agent', () => {
 
     await t.prisma.outcome.update({ where: { appointmentId: id }, data: { code: 'NO_CHANGE' } });
     expect(toolData(await call(client, 'get_my_outcome'))).not.toHaveProperty('glasses_ready');
+  });
+});
+
+describe('T6b. the care plan through the agent (phase 4)', () => {
+  const DIRECTIONS = ['1 drop in each eye 4 times a day for two weeks.', 'Ten minutes every evening.'];
+  const ITEMS = [
+    { itemCode: 'LUBRICATING_DROPS_PF', directions: DIRECTIONS[0] },
+    { itemCode: 'WARM_COMPRESS_MASK', directions: DIRECTIONS[1] },
+  ];
+
+  /** The demo patient's exam with an outcome and a plan Dr Ayesha sent. */
+  async function sendPlan(email = DEMO) {
+    const id = await recordOutcome('NO_CHANGE', NOTE, email);
+    const ayesha = await staffLogin(t, 'dr.ayesha@clinic.example');
+    await ayesha.put(`/staff/appointments/${id}/care-plan`).send({ items: ITEMS }).expect(200);
+    await ayesha.post(`/staff/appointments/${id}/care-plan/send`).send({}).expect(200);
+    return id;
+  }
+
+  it('a guest is told to log in; before the date-of-birth check, DOB_REQUIRED and the secure box', async () => {
+    await sendPlan();
+    const guest = await mcpClient(t, await agentTokenFor(t, t.browser()));
+    expect(toolData(await call(guest, 'get_my_care_plan')).error).toBe('LOGIN_REQUIRED');
+
+    const { client } = await asPatient();
+    const locked = await call(client, 'get_my_care_plan');
+    expect(toolData(locked)).toMatchObject({ status: 'DOB_REQUIRED' });
+    expect(cardsOf(locked)).toEqual([{ type: 'dob_prompt' }]);
+  });
+
+  it("the model's tool result says only that a plan exists, the visit date and the item count; the card has the plan", async () => {
+    await sendPlan();
+    const { browser, client } = await asPatient();
+    await browser.post('/me/verify-dob').send({ dateOfBirth: DEMO_DOB }).expect(200);
+
+    const result = await call(client, 'get_my_care_plan');
+    const forModel = (result.content as { text: string }[])[0].text;
+    const data = JSON.parse(forModel);
+    expect(Object.keys(data).sort()).toEqual(['item_count', 'note', 'status', 'visit_date']);
+    expect(data).toMatchObject({ status: 'READY', visit_date: MON, item_count: 2 });
+    for (const secret of [...DIRECTIONS, 'Lubricating', 'Warm compress', 'LUBRICATING_DROPS_PF', 'WARM_COMPRESS_MASK']) {
+      expect(forModel).not.toContain(secret);
+    }
+
+    const [card] = cardsOf(result) as { type: string; plan: { items: { name: string; directions: string }[]; doctorName: string } }[];
+    expect(card.type).toBe('care_plan');
+    expect(card.plan.doctorName).toBe('Dr Ayesha');
+    expect(card.plan.items.map((i) => i.directions)).toEqual(DIRECTIONS);
+  });
+
+  it('opening it in the chat counts as opened and is logged as CHAT, without items', async () => {
+    const id = await sendPlan();
+    const { browser, client } = await asPatient();
+    await browser.post('/me/verify-dob').send({ dateOfBirth: DEMO_DOB }).expect(200);
+    await call(client, 'get_my_care_plan');
+
+    expect((await t.prisma.carePlan.findUniqueOrThrow({ where: { appointmentId: id } })).firstOpenedAt).not.toBeNull();
+    const opened = await t.prisma.auditEvent.findMany({ where: { action: 'CARE_PLAN_OPENED', entityId: id }, omit: { seq: true } });
+    expect(opened.map((e) => e.details)).toEqual([{ via: 'CHAT', version: 1, first: true }]);
+    const audit = JSON.stringify(await t.prisma.auditEvent.findMany({ omit: { seq: true } }));
+    for (const secret of [...DIRECTIONS, 'Lubricating', 'Warm compress']) expect(audit).not.toContain(secret);
+  });
+
+  it("no plan: NONE and a call back suggested; a draft doesn't count; another patient's plan is never returned", async () => {
+    const id = await sendPlan('test.two@example.com');
+    const { browser, client } = await asPatient();
+    await browser.post('/me/verify-dob').send({ dateOfBirth: DEMO_DOB }).expect(200);
+
+    const none = await call(client, 'get_my_care_plan');
+    expect(toolData(none)).toMatchObject({ status: 'NONE' });
+    expect(String(toolData(none).instruction)).toContain('request_callback');
+    expect(cardsOf(none)).toEqual([]);
+
+    // Patient Two's own plan, turned back into a draft: they see nothing either.
+    await t.prisma.carePlan.updateMany({ where: { appointmentId: id }, data: { status: 'DRAFT', sentAt: null, firstSentAt: null, sendCount: 0 } });
+    const two = await asPatient('test.two@example.com');
+    await two.browser.post('/me/verify-dob').send({ dateOfBirth: '1985-06-02' }).expect(200);
+    expect(toolData(await call(two.client, 'get_my_care_plan'))).toMatchObject({ status: 'NONE' });
+  });
+
+  it('the chat keeps the card for the page now, but saves it without the plan', async () => {
+    await sendPlan();
+    const browser = await login(t, DEMO);
+    await browser.post('/me/verify-dob').send({ dateOfBirth: DEMO_DOB }).expect(200);
+    t.agent.respond = async (turn) => {
+      const client = await mcpClient(t, turn.agentToken);
+      const result = await client.callTool({ name: 'get_my_care_plan', arguments: {} });
+      return { reply: 'Your care plan is shown above.', cards: cardsOf(result) as never };
+    };
+
+    const res = await browser.post('/chat').send({ message: 'Which drops did the doctor mean?' }).expect(200);
+    expect(res.body.cards[0].plan.items).toHaveLength(2);
+
+    const history = await browser.get(`/chat/${res.body.conversationId}`).expect(200);
+    expect(history.body.at(-1).cards).toEqual([{ type: 'care_plan', plan: null }]);
+    const stored = JSON.stringify(await t.prisma.chatMessage.findMany());
+    for (const secret of [...DIRECTIONS, 'Lubricating']) expect(stored).not.toContain(secret);
   });
 });
 

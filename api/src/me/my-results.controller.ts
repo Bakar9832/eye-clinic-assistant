@@ -8,6 +8,7 @@ import { PrismaClient } from '../generated/prisma/client.js';
 import { httpError } from '../http/http-error.js';
 import { DOB_UNLOCK_MINUTES, ResultsService } from '../results/results.service.js';
 import { Requires } from '../auth/permissions.js';
+import { CarePlanLinkService } from '../care-plans/care-plan-link.service.js';
 
 /** Wrong dates of birth before the session is ended. */
 const MAX_DOB_ATTEMPTS = 5;
@@ -32,6 +33,7 @@ export class MyResultsController {
     private readonly auth: AuthService,
     private readonly audit: AuditService,
     private readonly clock: Clock,
+    private readonly carePlans: CarePlanLinkService,
   ) {}
 
   @Post('verify-dob')
@@ -75,5 +77,19 @@ export class MyResultsController {
       throw httpError(HttpStatus.FORBIDDEN, 'DOB_REQUIRED', 'Please confirm your date of birth to see results.');
     }
     return this.results.latest(me.id, me);
+  }
+
+  /**
+   * The latest care plan the doctor sent, behind the same date-of-birth check as results
+   * (it is part of the result). Opening it here counts as the patient having opened it.
+   */
+  @Get('care-plan')
+  @Requires('careplan.view_own')
+  async latestCarePlan(@CurrentPatient() me: PatientActor) {
+    if (!(await this.results.isUnlocked(me.sessionId))) {
+      throw httpError(HttpStatus.FORBIDDEN, 'DOB_REQUIRED', 'Please confirm your date of birth to see your care plan.');
+    }
+    const plan = await this.carePlans.latestFor(me.id, me, 'RESULTS', this.clock.now());
+    return plan ? { status: 'READY', plan } : { status: 'NONE' };
   }
 }
