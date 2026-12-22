@@ -75,13 +75,13 @@ export function mockApi(routes: Record<string, Handler>) {
   return { calls, routes: all };
 }
 
-/** The whole app at a given address, with fresh data caching. */
-export function renderApp(path = '/', element: ReactElement = <App />) {
+/** The whole app at a given address, with fresh data caching. A single element gets the app's context around it. */
+export function renderApp(path = '/', element?: ReactElement) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[path]}>
-        <AppProvider>{element}</AppProvider>
+        {element ? <AppProvider>{element}</AppProvider> : <App />}
       </MemoryRouter>
     </QueryClientProvider>,
   );

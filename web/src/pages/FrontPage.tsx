@@ -1,10 +1,11 @@
 import { ArrowRight, Play } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
-import { CarePlanBadge } from '../admin/CarePlanEditor';
+import { CarePlanBadge } from '../admin/CarePlanForm';
 import { CarePlanView } from '../components/CarePlanView';
 import { Message } from '../components/ChatMessage';
 import { DoctorNoteCard, TicketCard } from '../components/cards';
+import { PhoneFrame } from '../components/PhoneFrame';
 import { LogoMark } from '../components/LogoMark';
 import { EVAL_CASES, LINKS, SAMPLE_NOTE, SAMPLE_PLAN, SAMPLE_TICKET, SAMPLE_ZONE } from './front/samples';
 
@@ -62,8 +63,8 @@ function Header() {
           <Link to="/login" className="rounded-lg px-3 py-1.5 whitespace-nowrap text-ink hover:bg-slate-100">
             Log in
           </Link>
-          <Link to="/assistant" className="btn-primary px-3.5 py-1.5 whitespace-nowrap max-sm:hidden">
-            Try the assistant
+          <Link to="/try" className="btn-primary px-3.5 py-1.5 whitespace-nowrap max-sm:hidden">
+            Try it yourself
           </Link>
         </div>
       </div>
@@ -81,11 +82,14 @@ function Hero() {
         <p className="text-lg text-ink-muted sm:text-xl">
           Patients book by chat or voice, and leave with their doctor's instructions on their phone. Anything medical goes to a person.
         </p>
-        <div className="flex flex-wrap gap-3">
-          <Link to="/assistant" className="btn-primary px-5 py-3 text-base">
-            Try the assistant <ArrowRight aria-hidden className="size-4" />
+        <div className="flex flex-wrap items-center gap-3">
+          <Link to="/try" className="btn-primary px-5 py-3 text-base">
+            Try it yourself <ArrowRight aria-hidden className="size-4" />
           </Link>
-          <a href={LINKS.video} target="_blank" rel="noreferrer" className="btn-secondary px-5 py-3 text-base">
+          <Link to="/assistant" className="btn-secondary px-5 py-3 text-base">
+            Try the assistant
+          </Link>
+          <a href={LINKS.video} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-2 rounded-lg px-2 font-medium text-accent underline underline-offset-4">
             <Play aria-hidden className="size-4" /> Watch the demo
             <span className="sr-only">(opens YouTube in a new tab)</span>
           </a>
@@ -101,11 +105,11 @@ function Hero() {
 function Phone() {
   return (
     <figure className="mx-auto w-full max-w-[21rem]">
-      <div className="rounded-[2.75rem] border-[10px] border-ink bg-ink shadow-md">
+      <PhoneFrame>
         <div inert className="h-[36rem] overflow-hidden rounded-[2rem] bg-page px-3 pt-6 text-[0.8rem]">
           <CarePlanView plan={SAMPLE_PLAN} zone={SAMPLE_ZONE} printable={false} />
         </div>
-      </div>
+      </PhoneFrame>
       <figcaption className="mt-3 text-center text-sm text-ink-muted">A care plan as the patient opens it from the email link.</figcaption>
     </figure>
   );
@@ -318,8 +322,8 @@ function About() {
             </a>
           </li>
         </ul>
-        <Link to="/assistant" className="btn-primary mt-2 px-5 py-3">
-          Try the assistant <ArrowRight aria-hidden className="size-4" />
+        <Link to="/try" className="btn-primary mt-2 px-5 py-3">
+          Try it yourself <ArrowRight aria-hidden className="size-4" />
         </Link>
       </div>
     </section>

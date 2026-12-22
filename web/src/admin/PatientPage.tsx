@@ -3,7 +3,8 @@ import { Link, useParams } from 'react-router';
 import { api, errorText } from '../api/client';
 import type { AppointmentStatus } from '../api/types';
 import { useApp } from '../app-context';
-import { CarePlanBadge, CopyLinkButton } from './CarePlanEditor';
+import { CopyLinkButton } from './CarePlanEditor';
+import { CarePlanBadge } from './CarePlanForm';
 import { allowed, clinicTime, useStaffMe, type CarePlanWord } from './staff-api';
 
 interface PatientProfile {

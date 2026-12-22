@@ -20,10 +20,12 @@ describe('the front page', () => {
     expect(screen.getByRole('region', { name: 'Booking ticket' })).toHaveTextContent('10:30 AM');
   });
 
-  it('FP2. the two calls to action: the assistant, and the demo video in a new tab', () => {
+  it('FP2. the calls to action: try it yourself first, then the assistant, and the demo video in a new tab', () => {
     mockApi({});
     renderApp('/');
     const hero = screen.getByRole('region', { name: /front desk that remembers/ });
+    expect(within(hero).getAllByRole('link').slice(0, 3).map((a) => a.getAttribute('href'))).toEqual(['/try', '/assistant', LINKS.video]);
+    expect(within(hero).getByRole('link', { name: /Try it yourself/ })).toHaveClass('btn-primary');
     expect(within(hero).getByRole('link', { name: /Try the assistant/ })).toHaveAttribute('href', '/assistant');
     const video = within(hero).getByRole('link', { name: /Watch the demo/ });
     expect(video).toHaveAttribute('href', LINKS.video);

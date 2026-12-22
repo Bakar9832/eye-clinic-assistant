@@ -5,7 +5,8 @@ import { Link } from 'react-router';
 import { api, errorText } from '../api/client';
 import type { AppointmentStatus, Availability } from '../api/types';
 import { useApp } from '../app-context';
-import { CarePlanBadge, CarePlanPanel } from './CarePlanEditor';
+import { CarePlanPanel } from './CarePlanEditor';
+import { CarePlanBadge } from './CarePlanForm';
 import { todayIn } from '../time/zones';
 import { allowed, clinicTime, isOpen, MIN_REASON, OUTCOME_CODES, OUTCOME_LABELS, useStaffMe, type OutcomeCode, type OutcomeView, type ScheduleItem } from './staff-api';
 

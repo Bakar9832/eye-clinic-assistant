@@ -126,6 +126,27 @@ test('doctor: the schedule and the care plan editor; patient: the private link',
   await shot(phone, 'plan-link');
 });
 
+test('try it yourself', async ({ page }) => {
+  await page.goto('/try');
+  await page.getByRole('button', { name: 'Dry eye care' }).click();
+  const full = async (name: string) => {
+    for (const size of SIZES) {
+      await page.setViewportSize(size);
+      await page.waitForTimeout(300);
+      await page.screenshot({ path: path.join(OUT, `${name}-${size.width}.png`), fullPage: true });
+    }
+  };
+  await full('try-writing');
+  await page.getByRole('button', { name: 'Preview and send' }).click();
+  await page.getByRole('button', { name: 'Send to patient' }).click();
+  await full('try-sent');
+  await page.getByRole('button', { name: 'Open your care plan' }).click();
+  await full('try-dob');
+  await page.getByLabel('Date of birth', { exact: true }).fill('1988-03-14');
+  await page.getByRole('button', { name: 'Show my care plan' }).click();
+  await full('try-opened');
+});
+
 test('booking, the empty schedule and an unknown address', async ({ page }) => {
   await page.goto('/nope');
   await shot(page, 'not-found');
