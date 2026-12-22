@@ -15,6 +15,8 @@ export interface SettingsChange {
   slotGridMin?: number;
   offerRecheckAfterNewPrescription?: boolean;
   outcomeEditWindowHours?: number;
+  clinicPhone?: string;
+  emergencyPhone?: string;
   maxAppointmentsPerDay?: number;
   bookingActionLimit?: number;
   bookingActionWindowMin?: number;

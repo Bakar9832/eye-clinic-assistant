@@ -6,6 +6,7 @@ import { httpError } from '../http/http-error.js';
 import type { StaffActor } from '../staff/staff.guard.js';
 import { outcomeState } from '../audit/snapshots.js';
 import { nextStatus, statusesFor } from '../appointments/status.js';
+import { ownExam } from './own-exam.js';
 
 export interface OutcomeInput {
   code: OutcomeCode;
@@ -151,23 +152,7 @@ export class OutcomesService {
   }
 
   /** The appointment, if this doctor did its exam. */
-  private async ownExam(doctor: StaffActor, appointmentId: string) {
-    const notFound = httpError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Appointment not found.');
-    if (!UUID.test(appointmentId)) throw notFound;
-
-    const appointment = await this.prisma.appointment.findUnique({
-      where: { id: appointmentId },
-      include: { allocations: true, outcome: true },
-    });
-    if (!appointment) throw notFound;
-
-    // Holds of a cancelled appointment are inactive, so look at the ones for its current time.
-    const examinedByMe = appointment.allocations.some(
-      (a) => a.resourceId === doctor.resourceId && a.startsAt >= appointment.startsAt && a.endsAt <= appointment.endsAt,
-    );
-    if (!examinedByMe) {
-      throw httpError(HttpStatus.FORBIDDEN, 'NOT_YOUR_PATIENT', 'Only the doctor who did this exam can record its outcome.');
-    }
-    return appointment;
+  private ownExam(doctor: StaffActor, appointmentId: string) {
+    return ownExam(this.prisma, doctor, appointmentId, 'record its outcome');
   }
 }

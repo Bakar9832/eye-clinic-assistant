@@ -65,7 +65,7 @@ describe('staff login', () => {
       email: DR_AYESHA,
       displayName: 'Dr Ayesha',
       role: 'DOCTOR',
-      permissions: ['account.self', 'patient.view_profile', 'schedule.view_own', 'outcome.record'],
+      permissions: ['account.self', 'patient.view_profile', 'schedule.view_own', 'outcome.record', 'careplan.write', 'careplan.view_status'],
     });
   });
 

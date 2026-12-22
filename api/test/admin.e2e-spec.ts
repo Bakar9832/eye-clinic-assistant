@@ -81,6 +81,8 @@ describe('E1. clinic settings', () => {
       slotGridMin: 15,
       offerRecheckAfterNewPrescription: false,
       outcomeEditWindowHours: 72,
+      clinicPhone: '+92 51 0000 100',
+      emergencyPhone: '+92 51 0000 199',
       maxAppointmentsPerDay: 1,
       bookingActionLimit: 3,
       bookingActionWindowMin: 10,

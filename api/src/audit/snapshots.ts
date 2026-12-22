@@ -13,7 +13,22 @@ type Db = Prisma.TransactionClient | PrismaClient;
 export type Snapshot = Prisma.InputJsonObject;
 
 /** Keys that must never appear in before/after/details. AuditService refuses them. */
-export const FORBIDDEN_KEYS = ['patientNote', 'note', 'notes', 'dateOfBirth', 'passwordHash', 'tokenHash', 'codeHash', 'message', 'reason'];
+export const FORBIDDEN_KEYS = [
+  'patientNote',
+  'note',
+  'notes',
+  'dateOfBirth',
+  'passwordHash',
+  'tokenHash',
+  'codeHash',
+  'message',
+  'reason',
+  // A care plan's directions (and an item's defaults) are what the doctor told the patient.
+  'directions',
+  'defaultDirections',
+  // A care plan link works on its own (with the date of birth), so it is never stored.
+  'token',
+];
 
 /** Where the appointment is, when, with whom, and its status. */
 export async function appointmentState(db: Db, appointmentId: string): Promise<Snapshot | null> {
@@ -49,6 +64,35 @@ export async function outcomeState(db: Db, appointmentId: string): Promise<Snaps
     outcome: a.outcome?.code ?? null,
     glassesReady: a.outcome ? a.outcome.glassesReadyAt !== null : false,
   };
+}
+
+/**
+ * A care plan's state: whether it was sent and opened, its version and how many items.
+ * Never the items: their names and directions are what the doctor recommended.
+ */
+export function carePlanState(
+  p: { status: string; version: number; sendCount: number; firstOpenedAt: Date | null; lockedAt: Date | null; _count: { items: number } } | null,
+): Snapshot | null {
+  if (!p) return null;
+  return {
+    status: p.status,
+    version: p.version,
+    itemCount: p._count.items,
+    sendCount: p.sendCount,
+    opened: p.firstOpenedAt !== null,
+    locked: p.lockedAt !== null,
+  };
+}
+
+/** The care plan of an appointment, read for the audit log (inside the caller's transaction). */
+export async function carePlanStateOf(db: Db, appointmentId: string): Promise<Snapshot | null> {
+  const plan = await db.carePlan.findUnique({ where: { appointmentId }, include: { _count: { select: { items: true } } } });
+  return carePlanState(plan);
+}
+
+/** An item on the clinic's list: what kind and whether offered. Its directions are left out. */
+export function careItemState(i: { code: string; kind: string; active: boolean }): Snapshot {
+  return { code: i.code, kind: i.kind, active: i.active };
 }
 
 /** A handoff's kind and status. Its reason may describe symptoms, so it is left out. */

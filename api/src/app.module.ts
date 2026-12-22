@@ -41,6 +41,8 @@ import { RetentionWorker } from './retention/retention.worker.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { SchedulingErrorFilter } from './scheduling-error.filter.js';
 import { OutcomesService } from './outcomes/outcomes.service.js';
+import { CarePlansController } from './care-plans/care-plans.controller.js';
+import { CarePlansService } from './care-plans/care-plans.service.js';
 import { StaffAuthController } from './staff/staff-auth.controller.js';
 import { StaffBookingsController } from './staff/staff-bookings.controller.js';
 import { StaffClinicController } from './staff/staff-clinic.controller.js';
@@ -73,11 +75,13 @@ import { PatientThrottlerGuard, VOICE_LIMIT, VoiceController } from './voice/voi
     VoiceController,
     AuditLogController,
     StaffAppointmentsController,
+    CarePlansController,
   ],
   providers: [
     AvailabilityService,
     BookingService,
     OutcomesService,
+    CarePlansService,
     AdminService,
     AgentTokenService,
     ResultsService,
