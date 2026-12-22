@@ -34,6 +34,8 @@ export interface ScheduleItem {
   mergedIntoId: string | null;
   examinedByMe: boolean;
   hasOutcome: boolean;
+  /** The care plan's status word only; its items come from the doctor's own route. */
+  carePlan: CarePlanWord;
   /** Booked in a chat that mentioned urgent symptoms. */
   attentionReason?: string | null;
 }
@@ -83,3 +85,8 @@ export const isOpen = (status: AppointmentStatus) => status === 'BOOKED' || stat
 
 /** Same rule as the API: a reason of at least 3 characters for cancel, move, doctor change and merge. */
 export const MIN_REASON = 3;
+
+/** A care plan's status for staff lists: OPENED once the patient has read any version. */
+export type CarePlanWord = 'NONE' | 'DRAFT' | 'SENT' | 'OPENED';
+
+export const CARE_PLAN_LABELS: Record<CarePlanWord, string> = { NONE: 'No care plan', DRAFT: 'Draft', SENT: 'Sent', OPENED: 'Opened' };

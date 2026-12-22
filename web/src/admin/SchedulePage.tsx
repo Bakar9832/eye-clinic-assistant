@@ -5,6 +5,7 @@ import { Link } from 'react-router';
 import { api, errorText } from '../api/client';
 import type { AppointmentStatus, Availability } from '../api/types';
 import { useApp } from '../app-context';
+import { CarePlanBadge, CarePlanPanel } from './CarePlanEditor';
 import { todayIn } from '../time/zones';
 import { allowed, clinicTime, isOpen, MIN_REASON, OUTCOME_CODES, OUTCOME_LABELS, useStaffMe, type OutcomeCode, type OutcomeView, type ScheduleItem } from './staff-api';
 
@@ -75,6 +76,8 @@ export function SchedulePage() {
         {appointments.map((a) => {
           const canRecord = allowed(staff, 'outcome.record') && a.examinedByMe && a.status === 'CHECKED_IN';
           const canCorrect = allowed(staff, 'outcome.record') && a.examinedByMe && a.hasOutcome;
+          // Only the doctor who did the exam, and only after its outcome is recorded.
+          const canPlan = allowed(staff, 'careplan.write') && a.examinedByMe && a.hasOutcome;
           const name = a.patient.fullName ?? '(no name yet)';
           return (
             <li key={a.id} className="space-y-2 px-4 py-3" aria-label={`${clinicTime(a.start, clinic.timezone)} ${a.patient.fullName ?? ''}`}>
@@ -92,6 +95,7 @@ export function SchedulePage() {
                 <span className={`rounded-md px-2 py-0.5 text-xs font-medium ${STATUS_STYLE[a.status]}`}>{statusWord(a.status)}</span>
                 <span className="font-mono text-xs text-ink-muted">{a.reference}</span>
                 {a.mergedIntoId && <span className="text-xs text-ink-muted">merged into another visit</span>}
+                {!canPlan && (a.carePlan === 'SENT' || a.carePlan === 'OPENED') && <CarePlanBadge word={a.carePlan} />}
                 {a.attentionReason && (
                   <span title={a.attentionReason} className="rounded-md border border-red-200 bg-danger-soft px-2 py-0.5 text-xs font-medium text-danger">
                     Attention needed
@@ -102,6 +106,7 @@ export function SchedulePage() {
               <QuickActions a={a} day={day} isToday={day === today} siblings={appointments} />
               {canRecord && <OutcomeEditor appointmentId={a.id} day={day} />}
               {canCorrect && <OutcomeEditor appointmentId={a.id} day={day} existing />}
+              {canPlan && <CarePlanPanel a={a} day={day} />}
             </li>
           );
         })}

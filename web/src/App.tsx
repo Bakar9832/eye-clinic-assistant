@@ -2,6 +2,7 @@ import { Route, Routes } from 'react-router';
 import { AdminApp } from './admin/AdminApp';
 import { Layout } from './components/Layout';
 import { CalendarPage } from './pages/CalendarPage';
+import { CarePlanLinkPage } from './pages/CarePlanLinkPage';
 import { ChatPage } from './pages/ChatPage';
 import { LoginPage } from './pages/LoginPage';
 import { MyAppointmentsPage } from './pages/MyAppointmentsPage';
@@ -13,6 +14,8 @@ export function App() {
     <Routes>
       {/* The staff area has its own login and layout. */}
       <Route path="admin/*" element={<AdminApp />} />
+      {/* The care plan link from the email: its own plain page, for phones and printing. */}
+      <Route path="plan" element={<CarePlanLinkPage />} />
       <Route element={<Layout />}>
         <Route index element={<ChatPage />} />
         <Route path="calendar" element={<CalendarPage />} />

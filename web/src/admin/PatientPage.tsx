@@ -3,7 +3,8 @@ import { Link, useParams } from 'react-router';
 import { api, errorText } from '../api/client';
 import type { AppointmentStatus } from '../api/types';
 import { useApp } from '../app-context';
-import { allowed, clinicTime, useStaffMe } from './staff-api';
+import { CarePlanBadge, CopyLinkButton } from './CarePlanEditor';
+import { allowed, clinicTime, useStaffMe, type CarePlanWord } from './staff-api';
 
 interface PatientProfile {
   id: string;
@@ -20,6 +21,9 @@ interface PatientProfile {
     type: { code: string; name: string };
     doctor: string | null;
     mergedIntoId: string | null;
+    /** Status only: the front desk never sees what is in a care plan. */
+    carePlan: CarePlanWord;
+    carePlanLocked: boolean;
   }[];
 }
 
@@ -76,6 +80,7 @@ export function PatientPage() {
                 <th className="p-2 font-normal">Doctor</th>
                 <th className="p-2 font-normal">Status</th>
                 <th className="p-2 font-normal">Reference</th>
+                <th className="p-2 font-normal">Care plan</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
@@ -89,6 +94,13 @@ export function PatientPage() {
                     {a.mergedIntoId && <span className="text-ink-muted"> (merged into {merged.get(a.mergedIntoId) ?? 'another visit'})</span>}
                   </td>
                   <td className="p-2 font-mono text-xs">{a.reference}</td>
+                  <td className="space-y-1 p-2">
+                    {a.carePlan === 'NONE' ? <span className="text-ink-muted">—</span> : <CarePlanBadge word={a.carePlan} locked={a.carePlanLocked} />}
+                    {/* A doctor may copy only their own exam's link; the API checks it again. */}
+                    {(a.carePlan === 'SENT' || a.carePlan === 'OPENED') &&
+                      allowed(staff, 'careplan.share_link') &&
+                      (staff?.role !== 'DOCTOR' || a.doctor === staff.displayName) && <CopyLinkButton appointmentId={a.id} disabled={a.carePlanLocked} />}
+                  </td>
                 </tr>
               ))}
             </tbody>

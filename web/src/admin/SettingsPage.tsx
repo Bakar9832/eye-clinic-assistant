@@ -53,6 +53,8 @@ function ClinicSettings() {
     queryFn: () =>
       api<{
         name: string;
+        clinicPhone: string;
+        emergencyPhone: string;
         timezone: string;
         slotGridMin: number;
         offerRecheckAfterNewPrescription: boolean;
@@ -89,6 +91,15 @@ function ClinicSettings() {
         <label>
           Name <input aria-label="Clinic name" value={value('name')} onChange={(e) => set('name', e.target.value)} className="ml-2 rounded-lg border border-line px-3 py-1.5 bg-white" />
         </label>
+        <label>
+          Phone for patients&apos; questions{' '}
+          <input aria-label="Clinic phone" type="tel" value={value('clinicPhone')} onChange={(e) => set('clinicPhone', e.target.value)} className="ml-2 rounded-lg border border-line px-3 py-1.5 bg-white" />
+        </label>
+        <label>
+          Emergency line{' '}
+          <input aria-label="Emergency phone" type="tel" value={value('emergencyPhone')} onChange={(e) => set('emergencyPhone', e.target.value)} className="ml-2 rounded-lg border border-line px-3 py-1.5 bg-white" />
+        </label>
+        <p className="text-xs text-slate-500">Both appear on every care plan the patient reads.</p>
         <label>
           Clinic time zone
           <select aria-label="Clinic time zone" value={value('timezone')} onChange={(e) => set('timezone', e.target.value)} className="ml-2 max-w-60 rounded-lg border border-line bg-white px-3 py-1.5">

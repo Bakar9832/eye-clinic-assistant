@@ -267,7 +267,7 @@ export class CarePlansService {
     });
     if (!plan) return { status: 'NONE' };
     return {
-      status: plan.status === 'SENT' && plan.firstOpenedAt ? 'OPENED' : plan.status,
+      status: carePlanWord(plan),
       version: plan.version,
       sentAt: plan.sentAt?.toISOString() ?? null,
       firstOpenedAt: plan.firstOpenedAt?.toISOString() ?? null,
@@ -328,4 +328,10 @@ export class CarePlansService {
     const { outcomeEditWindowHours } = await clinicSettings(this.prisma);
     return new Date(firstSentAt.getTime() + outcomeEditWindowHours * 3_600_000);
   }
+}
+
+/** One word for staff lists: OPENED once the patient has read any version of a sent plan. */
+export function carePlanWord(plan: { status: 'DRAFT' | 'SENT'; firstOpenedAt: Date | null } | null): 'NONE' | 'DRAFT' | 'SENT' | 'OPENED' {
+  if (!plan) return 'NONE';
+  return plan.status === 'SENT' && plan.firstOpenedAt ? 'OPENED' : plan.status;
 }

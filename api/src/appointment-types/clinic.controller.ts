@@ -20,6 +20,9 @@ export class ClinicController {
       name: s.name,
       timezone: s.timezone,
       slotGridMin: s.slotGridMin,
+      // Public numbers, so a page can say who to call even when it can't show anything else.
+      phone: s.clinicPhone,
+      emergencyPhone: s.emergencyPhone,
       // Names and specialities only, for "with Dr Ayesha" choices. Nothing about bookings.
       doctors: doctors.map((d) => ({ id: d.id, displayName: d.displayName, skills: d.skills ?? [] })),
     };

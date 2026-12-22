@@ -4,6 +4,9 @@ export interface Clinic {
   name: string;
   timezone: string;
   slotGridMin: number;
+  /** The clinic's public numbers: questions, and the emergency line. */
+  phone: string;
+  emergencyPhone: string;
   doctors: { id: string; displayName: string; skills: string[] }[];
 }
 
@@ -79,3 +82,17 @@ export type AppointmentStatus = 'BOOKED' | 'CONFIRMED' | 'CHECKED_IN' | 'COMPLET
 
 /** Still to come, and the patient may still move or cancel it. */
 export const isChangeable = (status: AppointmentStatus) => status === 'BOOKED' || status === 'CONFIRMED';
+
+/** A care plan as the patient reads it (api/src/care-plans/care-plan-view.ts). */
+export interface PatientCarePlan {
+  clinic: { name: string; phone: string; emergencyPhone: string };
+  visit: { date: string; type: string };
+  doctorName: string;
+  version: number;
+  sentAt: string;
+  /** Corrected after it was first sent. */
+  edited: boolean;
+  items: { position: number; name: string; directions: string }[];
+}
+
+export type MyCarePlan = { status: 'NONE' } | { status: 'READY'; plan: PatientCarePlan };

@@ -19,14 +19,14 @@ export const PROXY_SECRET_HEADER = 'x-proxy-secret';
 export const SIGNING_HEADER = 'x-edge-signing';
 
 /** The API paths (the same list as the vercel.json rewrites). */
-export const API_PATHS = ['auth', 'me', 'chat', 'clinic', 'availability', 'appointment-types', 'staff', 'health', 'voice'];
+export const API_PATHS = ['auth', 'me', 'chat', 'clinic', 'availability', 'appointment-types', 'staff', 'health', 'voice', 'care-plan'];
 
 export const config = {
   // One pattern, not a list: with a list, Vercel registered only the first entry
   // (/auth), so /chat and /health were never signed (seen on the 2026-12-03 deploy).
   // Pages and files are left alone. A plain string: Vercel reads this config without
   // running the file (VI4 checks it against API_PATHS).
-  matcher: '/(auth|me|chat|clinic|availability|appointment-types|staff|health|voice)(/.*)?',
+  matcher: '/(auth|me|chat|clinic|availability|appointment-types|staff|health|voice|care-plan)(/.*)?',
 };
 
 /**

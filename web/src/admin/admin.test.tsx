@@ -34,6 +34,7 @@ const item = (over: Partial<ScheduleItem>): ScheduleItem => ({
   mergedIntoId: null,
   examinedByMe: true,
   hasOutcome: false,
+  carePlan: 'NONE',
   ...over,
 });
 

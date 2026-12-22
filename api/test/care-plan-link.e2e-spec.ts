@@ -324,3 +324,72 @@ describe('the token is never stored', () => {
     expect(opened.map((e) => e.details)).toEqual([{ via: 'LINK', version: 1, first: true }]);
   });
 });
+
+describe('under Results, logged in (phase 3)', () => {
+  const mine = () => login(t, PATIENT);
+
+  it('L16. needs the date of birth first, then shows the same plan and marks it opened', async () => {
+    const id = await sentPlan({ items: [DROPS, MASK] });
+    const patient = await mine();
+
+    expect((await patient.get('/me/care-plan').expect(403)).body.error).toBe('DOB_REQUIRED');
+    await patient.post('/me/verify-dob').send({ dateOfBirth: RIGHT_DOB }).expect(200);
+
+    const mark = await auditMark();
+    const res = await patient.get('/me/care-plan').expect(200);
+    expect(res.body.status).toBe('READY');
+    expect(res.body.plan.items.map((i: { directions: string }) => i.directions)).toEqual([DROPS.directions, MASK.directions]);
+    expect(res.body.plan.doctorName).toBe('Dr Ayesha');
+
+    const opened = (await auditSince(mark)).filter((e) => e.action === 'CARE_PLAN_OPENED');
+    expect(opened.map((e) => e.details)).toEqual([{ via: 'RESULTS', version: 1, first: true }]);
+    const status = await (await staffLogin(t, RECEPTION)).get(`${plan(id)}/status`).expect(200);
+    expect(status.body.status).toBe('OPENED');
+  });
+
+  it('L17. "NONE" when no plan was sent, and a draft is never shown', async () => {
+    const id = await sentPlan();
+    await t.prisma.carePlan.updateMany({ where: { appointmentId: id }, data: { status: 'DRAFT', sentAt: null, firstSentAt: null, sendCount: 0 } });
+    const patient = await mine();
+    await patient.post('/me/verify-dob').send({ dateOfBirth: RIGHT_DOB }).expect(200);
+    expect((await patient.get('/me/care-plan').expect(200)).body).toEqual({ status: 'NONE' });
+  });
+
+  it("L18. another patient never sees it, and a guest or staff member can't call it", async () => {
+    await sentPlan();
+    const other = await login(t, 'demo.patient@example.com');
+    await other.post('/me/verify-dob').send({ dateOfBirth: '1990-01-15' }).expect(200);
+    expect((await other.get('/me/care-plan').expect(200)).body).toEqual({ status: 'NONE' });
+
+    await t.http().get('/me/care-plan').expect(401);
+    await (await staffLogin(t, AYESHA)).get('/me/care-plan').expect(401);
+  });
+});
+
+describe('the status on staff lists (phase 3)', () => {
+  it('L19. schedule rows and patient visits carry the status word, never items', async () => {
+    const id = await sentPlan({ items: [DROPS, MASK] });
+    const reception = await staffLogin(t, RECEPTION);
+    const appointment = await t.prisma.appointment.findUniqueOrThrow({ where: { id } });
+
+    const row = async () => (await reception.get(`/staff/schedule?day=${DAY}`).expect(200)).body.appointments.find((a: { id: string }) => a.id === id);
+    const visit = async () =>
+      (await reception.get(`/staff/patients/${appointment.patientId}`).expect(200)).body.appointments.find((a: { id: string }) => a.id === id);
+
+    expect((await row()).carePlan).toBe('SENT');
+    expect(await visit()).toMatchObject({ carePlan: 'SENT', carePlanLocked: false });
+
+    await open(await emailedToken()).expect(200);
+    expect((await row()).carePlan).toBe('OPENED');
+    expect((await visit()).carePlan).toBe('OPENED');
+
+    const text = asText([await row(), await visit()]);
+    for (const leak of [DROPS.directions, MASK.directions, 'Lubricating', DROPS.itemCode]) expect(text).not.toContain(leak);
+  });
+
+  it('L20. a visit without a plan says NONE', async () => {
+    const reception = await staffLogin(t, RECEPTION);
+    const rows = (await reception.get(`/staff/schedule?day=${DAY}`).expect(200)).body.appointments as { carePlan: string }[];
+    for (const r of rows) expect(r.carePlan).toBe('NONE');
+  });
+});

@@ -23,6 +23,8 @@ const CLINIC: Clinic = {
   name: 'Demo Eye Clinic',
   timezone: 'Asia/Karachi',
   slotGridMin: 15,
+  phone: '+92 51 0000 100',
+  emergencyPhone: '+92 51 0000 199',
   doctors: [
     { id: 'doc-ayesha', displayName: 'Dr Ayesha', skills: ['PAEDIATRIC'] },
     { id: 'doc-bilal', displayName: 'Dr Bilal', skills: ['CONTACT_LENS'] },

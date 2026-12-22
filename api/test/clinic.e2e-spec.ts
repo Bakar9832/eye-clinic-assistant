@@ -47,6 +47,8 @@ describe('GET /clinic', () => {
       name: 'Eye Clinic',
       timezone: ZONE,
       slotGridMin: 15,
+      phone: '+92 51 0000 100',
+      emergencyPhone: '+92 51 0000 199',
       doctors: [
         { id: clinic.resources.ayesha.id, displayName: 'Dr Ayesha', skills: ['PAEDIATRIC'] },
         { id: clinic.resources.bilal.id, displayName: 'Dr Bilal', skills: ['CONTACT_LENS'] },
