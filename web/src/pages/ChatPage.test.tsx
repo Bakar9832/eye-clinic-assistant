@@ -18,7 +18,7 @@ describe('the chat', () => {
       'GET /me': { body: DEMO },
       'POST /chat': (call) => ({ body: { conversationId: 'conv-1', reply: `You said: ${call.body?.message}`, cards: [] } }),
     });
-    renderApp('/');
+    renderApp('/assistant');
 
     await say('Hello');
     expect(await screen.findByText('You said: Hello')).toBeInTheDocument();
@@ -36,7 +36,7 @@ describe('the chat', () => {
     const scrollIntoView = vi.mocked(Element.prototype.scrollIntoView);
     scrollIntoView.mockClear();
     mockApi({ 'GET /me': { body: DEMO }, 'POST /chat': { body: { conversationId: 'c', reply: 'Here you go.', cards: [] } } });
-    renderApp('/');
+    renderApp('/assistant');
 
     await say('Hello');
     expect(await screen.findByText('Here you go.')).toBeInTheDocument();
@@ -47,7 +47,7 @@ describe('the chat', () => {
 
   it('W7b. a quick action sends its message; guests only see the ones that work without logging in', async () => {
     const api = mockApi({ 'POST /chat': { body: { conversationId: 'c', reply: 'Sure.', cards: [] } } });
-    renderApp('/');
+    renderApp('/assistant');
 
     // jsdom ignores the CSS that shows one set per screen size, so both sets are present.
     const book = await screen.findAllByRole('button', { name: 'Book an eye test' });
@@ -68,7 +68,7 @@ describe('the chat', () => {
         ],
       },
     });
-    renderApp('/');
+    renderApp('/assistant');
 
     expect(await screen.findByText('EC-NEXT01')).toBeInTheDocument();
     expect(screen.getByText('with Dr Ayesha')).toBeInTheDocument();
@@ -85,7 +85,7 @@ describe('the chat', () => {
           ? { body: { conversationId: 'c', reply: 'Thanks, your results are below.', cards: [] } }
           : { body: { conversationId: 'c', reply: 'Please confirm your date of birth in the box below.', cards: [{ type: 'dob_prompt' }] } },
     });
-    renderApp('/');
+    renderApp('/assistant');
 
     await say('Are my results in?');
     await userEvent.type(await screen.findByLabelText('Date of birth'), '1990-01-15');
@@ -109,7 +109,7 @@ describe('the chat', () => {
         },
       },
     });
-    renderApp('/');
+    renderApp('/assistant');
 
     await say('Results?');
     expect((await screen.findByTestId('doctor-note')).textContent).toBe(note);
@@ -117,7 +117,7 @@ describe('the chat', () => {
 
   it('W14. when the assistant is down, a friendly message instead of a crash', async () => {
     mockApi({ 'POST /chat': { status: 503, body: { error: 'AGENT_UNAVAILABLE', reasons: [] } } });
-    renderApp('/');
+    renderApp('/assistant');
 
     await say('Hello');
     expect(await screen.findByRole('alert')).toHaveTextContent('The assistant is busy right now');
@@ -127,7 +127,7 @@ describe('the chat', () => {
 
   it('W14b. rate limiting is explained too', async () => {
     mockApi({ 'POST /chat': { status: 429, body: { error: 'RATE_LIMITED', reasons: [] } } });
-    renderApp('/');
+    renderApp('/assistant');
     await say('Hello');
     expect(await screen.findByRole('alert')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull(); // waiting is the fix, not retrying
@@ -136,7 +136,7 @@ describe('the chat', () => {
 
   it('logged out: says the visitor is a guest and invites them to log in for bookings and results', async () => {
     mockApi({});
-    renderApp('/');
+    renderApp('/assistant');
     await waitFor(() => expect(screen.getByText('Chatting as a guest:')).toBeInTheDocument());
     // The note has its own "Log in" link (the header has another).
     const note = screen.getByText('Chatting as a guest:').closest('p')!;
@@ -155,7 +155,7 @@ describe('the chat', () => {
         },
         'POST /chat': { body: { conversationId: 'c', reply: 'Hello!', cards: [] } },
       });
-      renderApp('/');
+      renderApp('/assistant');
 
       const box = await screen.findByPlaceholderText('Connecting…');
       expect(box).toBeDisabled();
@@ -169,7 +169,7 @@ describe('the chat', () => {
 
     it('Enter sends the message, the same as the Send button', async () => {
       const api = mockApi({ 'GET /me': { body: DEMO }, 'POST /chat': { body: { conversationId: 'c', reply: 'Got it.', cards: [] } } });
-      renderApp('/');
+      renderApp('/assistant');
       await waitFor(() => expect(screen.getByLabelText('Message')).toBeEnabled());
       await userEvent.type(screen.getByLabelText('Message'), 'Hello there{Enter}');
 
@@ -192,7 +192,7 @@ describe('the chat', () => {
           body: { conversationId: 'conv-1', reply: 'Booked. Your reference is EC-ABC123.', cards: [{ type: 'ticket', reference: 'EC-ABC123', start, doctor: 'Dr Ayesha', prepInstructions: '' }] },
         },
       });
-      renderApp('/');
+      renderApp('/assistant');
 
       await say('When can I see Dr Ayesha on Monday?');
       const times = await screen.findByRole('region', { name: 'Free times' });
@@ -220,7 +220,7 @@ describe('the chat', () => {
         'GET /health/warm': () => ({ body: { api: 'ok', agent: awake ? 'ok' : 'waking' } }),
         'POST /chat': { body: { conversationId: 'conv-1', reply: 'Good morning!', cards: [] } },
       });
-      renderApp('/');
+      renderApp('/assistant');
       expect(await screen.findByText('Waking up')).toBeInTheDocument();
 
       await say('Hello');
@@ -241,7 +241,7 @@ describe('the chat', () => {
             ? { status: 503, body: { error: 'AGENT_UNAVAILABLE', reasons: [] } }
             : { body: { conversationId: 'conv-1', reply: 'Here now.', cards: [] } },
       });
-      renderApp('/');
+      renderApp('/assistant');
       await say('Hello');
 
       expect(await screen.findByRole('alert')).toBeInTheDocument();
@@ -257,7 +257,7 @@ describe('the chat', () => {
 
     it('W-WAKE4. a connection failure (502) gets the same buttons (a real answer such as "too many requests" does not: W14b)', async () => {
       mockApi({ 'POST /chat': { status: 502, body: {} } });
-      renderApp('/');
+      renderApp('/assistant');
       await say('Hello');
       expect(await screen.findByRole('button', { name: 'Try again' })).toBeInTheDocument();
     });
@@ -274,7 +274,7 @@ describe('the chat', () => {
         'POST /chat': stalled(true),
         'POST /chat/conv-1/callback': { body: { conversationId: 'conv-1', reply: 'Done. A member of staff will contact you at demo.patient@example.com.', cards: [] } },
       });
-      renderApp('/');
+      renderApp('/assistant');
 
       await say('I still cannot find a time that works');
       const card = await screen.findByRole('region', { name: 'Call back offer' });
@@ -287,7 +287,7 @@ describe('the chat', () => {
 
     it('guests are asked to log in instead', async () => {
       mockApi({ 'POST /chat': stalled(false) });
-      renderApp('/');
+      renderApp('/assistant');
 
       await say('this is going nowhere');
       const card = await screen.findByRole('region', { name: 'Call back offer' });
@@ -319,7 +319,7 @@ describe('the chat', () => {
           },
         },
       });
-      renderApp('/');
+      renderApp('/assistant');
 
       await say('Can I book a follow-up Monday at 10?');
       const card = await screen.findByRole('region', { name: 'Booking offer' });
@@ -339,7 +339,7 @@ describe('the chat', () => {
         'POST /chat': (call) =>
           call.body?.message === OTHER_TIME_MESSAGE ? { body: { conversationId: 'conv-1', reply: 'Which day suits you?', cards: [] } } : offered,
       });
-      renderApp('/');
+      renderApp('/assistant');
 
       await say('Can I book a follow-up Monday at 10?');
       const card = await screen.findByRole('region', { name: 'Booking offer' });
@@ -355,7 +355,7 @@ describe('the chat', () => {
         'POST /chat': offered,
         'POST /chat/conv-1/book': { status: 422, body: { error: 'INVALID_SLOT', reasons: [{ code: 'NOT_FREE', message: 'That time is no longer free.' }] } },
       });
-      renderApp('/');
+      renderApp('/assistant');
 
       await say('Can I book a follow-up Monday at 10?');
       await userEvent.click(within(await screen.findByRole('region', { name: 'Booking offer' })).getByRole('button', { name: 'Confirm' }));

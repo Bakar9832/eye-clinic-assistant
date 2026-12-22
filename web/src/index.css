@@ -15,29 +15,30 @@
 }
 
 /*
- * The design tokens: one set for the whole app ("soft clinical").
- * - A very light grey-blue page, white cards and panels, one clinical-blue accent.
+ * The design tokens: one set for the whole app.
+ * - The accent is taken from the subject: the green-brown of a hazel iris. A warm off-white
+ *   page, white cards, warm greys. Red, amber and green are for status only.
  * - Tailwind's slate scale and the old brand scale point at the same palette, so existing
  *   classes follow the system too.
- * Contrast (checked by src/theme.test.tsx): ink 16.8:1 on the page, ink-muted 7.1:1,
- * slate-500 4.8:1 on the page, accent 6.7:1 on white, white on accent 6.7:1 (all WCAG AA).
+ * Contrast (checked by src/theme.test.tsx): ink 16.6:1 on the page, ink-muted 7.0:1,
+ * slate-500 5.8:1 on the page, accent 7.7:1 on white, white on accent 7.7:1 (all WCAG AA).
  */
 @theme {
   --font-sans: 'Geist', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-mono: 'Geist Mono', ui-monospace, 'SFMono-Regular', Consolas, monospace;
 
   /* Page, surfaces, lines and text */
-  --color-page: #f6f8fb;
-  --color-surface: #f8fafc;
-  --color-line: #e2e8f0;
-  --color-ink: #0f172a;
-  --color-ink-muted: #475569;
+  --color-page: #fbfbf9;
+  --color-surface: #f6f7f2;
+  --color-line: #dfe1d8;
+  --color-ink: #1a1c17;
+  --color-ink-muted: #54584c;
 
-  /* The one accent: primary buttons, links, focus rings, selected states */
-  --color-accent: #1d4ed8;
-  --color-accent-hover: #1e40af;
-  --color-accent-soft: #eff6ff;
-  --color-accent-line: #bfdbfe;
+  /* The one accent (hazel): primary buttons, links, focus rings, selected states */
+  --color-accent: #465a1e;
+  --color-accent-hover: #37481a;
+  --color-accent-soft: #f0f3e6;
+  --color-accent-line: #cdd6b4;
 
   /* Status: urgent and warning states only */
   --color-danger: #b91c1c;
@@ -47,24 +48,24 @@
   --color-success: #15803d;
   --color-success-soft: #f0fdf4;
 
-  /* Tailwind's slate greys (cool, to sit with the blue) */
-  --color-slate-50: #f8fafc;
-  --color-slate-100: #f1f5f9;
-  --color-slate-200: #e2e8f0;
-  --color-slate-300: #cbd5e1;
-  --color-slate-400: #94a3b8;
-  --color-slate-500: #5f6f86; /* a shade darker than Tailwind's, for 4.5:1 on the page */
-  --color-slate-600: #475569;
-  --color-slate-700: #334155;
-  --color-slate-800: #1e293b;
-  --color-slate-900: #0f172a;
+  /* Tailwind's slate class names, as warm greys to sit with the hazel accent */
+  --color-slate-50: #f8f8f5;
+  --color-slate-100: #f1f2ec;
+  --color-slate-200: #e4e6dd;
+  --color-slate-300: #cfd2c5;
+  --color-slate-400: #a2a696;
+  --color-slate-500: #5f6555; /* dark enough for 4.5:1 on the page and on slate-100 */
+  --color-slate-600: #54584c;
+  --color-slate-700: #3f4238;
+  --color-slate-800: #2a2d25;
+  --color-slate-900: #1a1c17;
 
   /* The old brand scale, now the accent's family */
-  --color-brand-50: #eff6ff;
-  --color-brand-100: #dbeafe;
-  --color-brand-600: #1d4ed8;
-  --color-brand-700: #1e40af;
-  --color-brand-800: #1e3a8a;
+  --color-brand-50: #f0f3e6;
+  --color-brand-100: #e1e8cc;
+  --color-brand-600: #465a1e;
+  --color-brand-700: #37481a;
+  --color-brand-800: #2b3814;
 
   /* Corners: 10px controls, 14px cards */
   --radius-lg: 0.625rem;

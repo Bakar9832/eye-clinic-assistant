@@ -1,6 +1,6 @@
 import { Eye } from 'lucide-react';
 
-/** The clinic's mark: an eye in a blue rounded square. Decorative; the link around it is named. */
+/** The clinic's mark: an eye in an accent-coloured rounded square. Decorative; the link around it is named. */
 export function LogoMark({ size = 'md' }: { size?: 'sm' | 'md' }) {
   const box = size === 'sm' ? 'size-7 rounded-md' : 'size-9 rounded-lg';
   return (

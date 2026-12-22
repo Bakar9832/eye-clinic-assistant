@@ -2,10 +2,12 @@ import { useApp } from '../app-context';
 import { formatTime, zoneLabel } from '../time/zones';
 
 /** A moment in clinic time, plus the viewer's time when their zone differs. Tabular digits, so times line up. */
-export function TimeText({ iso, compact = false, large = false }: { iso: string; compact?: boolean; large?: boolean }) {
+export function TimeText({ iso, compact = false, large = false, zone }: { iso: string; compact?: boolean; large?: boolean; zone?: string }) {
   const { clinic, viewerZone } = useApp();
-  if (!clinic) return null;
-  const t = formatTime(iso, clinic.timezone, viewerZone);
+  // `zone` lets a page show times before the clinic's details arrive (the front page's samples).
+  const clinicZone = zone ?? clinic?.timezone;
+  if (!clinicZone) return null;
+  const t = formatTime(iso, clinicZone, viewerZone);
 
   if (compact) {
     // For slot buttons: just the clinic time, with the viewer's under it if different.
@@ -22,7 +24,7 @@ export function TimeText({ iso, compact = false, large = false }: { iso: string;
       {t.viewer && (
         <span className="text-slate-500">
           {' '}
-          clinic time ({zoneLabel(clinic.timezone)}) · {t.viewer} your time ({zoneLabel(viewerZone)})
+          clinic time ({zoneLabel(clinicZone)}) · {t.viewer} your time ({zoneLabel(viewerZone)})
         </span>
       )}
     </span>

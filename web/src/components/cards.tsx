@@ -35,13 +35,13 @@ export function DoctorNoteCard({ card }: { card: Extract<Card, { type: 'doctor_n
   );
 }
 
-export function TicketCard({ card }: { card: Extract<Card, { type: 'ticket' }> }) {
+export function TicketCard({ card, zone }: { card: Extract<Card, { type: 'ticket' }>; zone?: string }) {
   return (
     <section aria-label="Booking ticket" className="card p-4">
       <p className="text-sm text-slate-500">Booking reference</p>
       <p className="font-mono text-xl font-semibold tracking-wider text-accent">{card.reference}</p>
       <p className="mt-2">
-        <TimeText iso={card.start} />
+        <TimeText iso={card.start} zone={zone} />
         {card.doctor && <span> with {card.doctor}</span>}
       </p>
       <p className="mt-2 text-sm text-slate-600">{card.prepInstructions}</p>

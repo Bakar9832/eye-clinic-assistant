@@ -19,7 +19,7 @@ const focusedName = (page: Page) =>
 
 test.describe('keyboard', () => {
   test('E12. a guest can reach the chat box with Tab, send with Enter, and the focus ring shows', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/assistant');
     await expect(page.getByLabel('Message')).toBeEnabled();
 
     await tabTo(page, async () => (await focusedName(page)) === 'Message');
@@ -28,14 +28,14 @@ test.describe('keyboard', () => {
     await expect(page.getByText(/only handles eye care/)).toBeVisible();
   });
 
-  test('E13. links and buttons show a visible accent focus ring', async ({ page }) => {
+  test('E13. links and buttons show a visible accent focus ring (on the front page)', async ({ page }) => {
     await page.goto('/');
     await tabTo(page, async () => (await focusedName(page)) === 'Log in');
     const outline = await page.evaluate(() => {
       const style = getComputedStyle(document.activeElement as Element);
       return { width: style.outlineWidth, style: style.outlineStyle, color: style.outlineColor };
     });
-    expect(outline).toEqual({ width: '2px', style: 'solid', color: 'rgb(29, 78, 216)' });
+    expect(outline).toEqual({ width: '2px', style: 'solid', color: 'rgb(70, 90, 30)' }); // the accent, #465a1e
   });
 
   test('E14. login works with the keyboard alone', async ({ page }) => {

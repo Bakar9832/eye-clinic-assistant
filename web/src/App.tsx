@@ -4,6 +4,7 @@ import { Layout } from './components/Layout';
 import { CalendarPage } from './pages/CalendarPage';
 import { CarePlanLinkPage } from './pages/CarePlanLinkPage';
 import { ChatPage } from './pages/ChatPage';
+import { FrontPage } from './pages/FrontPage';
 import { LoginPage } from './pages/LoginPage';
 import { MyAppointmentsPage } from './pages/MyAppointmentsPage';
 import { ProfilePage } from './pages/ProfilePage';
@@ -16,8 +17,11 @@ export function App() {
       <Route path="admin/*" element={<AdminApp />} />
       {/* The care plan link from the email: its own plain page, for phones and printing. */}
       <Route path="plan" element={<CarePlanLinkPage />} />
+      {/* What the product is, for someone who just got the link. Never waits for the API. */}
+      <Route index element={<FrontPage />} />
       <Route element={<Layout />}>
-        <Route index element={<ChatPage />} />
+        {/* Not /chat: that address belongs to the API's chat routes (proxy, rewrites, edge). */}
+        <Route path="assistant" element={<ChatPage />} />
         <Route path="calendar" element={<CalendarPage />} />
         <Route path="my" element={<MyAppointmentsPage />} />
         <Route path="results" element={<ResultsPage />} />

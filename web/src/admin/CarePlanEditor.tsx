@@ -46,7 +46,7 @@ interface Line {
 const BADGE: Record<CarePlanWord, string> = {
   NONE: 'bg-slate-100 text-ink-muted',
   DRAFT: 'bg-warning-soft text-amber-800',
-  SENT: 'bg-accent-soft text-accent',
+  SENT: 'bg-slate-100 text-ink',
   OPENED: 'bg-success-soft text-success',
 };
 
