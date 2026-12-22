@@ -6,7 +6,7 @@ import { clinicTime } from './staff-api';
 interface Handoff {
   id: string;
   reason: string;
-  kind: 'HANDOFF' | 'CALLBACK' | 'URGENT';
+  kind: 'HANDOFF' | 'CALLBACK' | 'URGENT' | 'NO_SHOW';
   preferredTime: string | null;
   status: 'OPEN' | 'CLOSED';
   createdAt: string;
@@ -19,6 +19,8 @@ const KIND = {
   URGENT: { label: 'Urgent', style: 'bg-red-600 text-white' },
   CALLBACK: { label: 'Call back', style: 'bg-sky-100 text-sky-800' },
   HANDOFF: { label: 'Question', style: 'bg-slate-100 text-slate-700' },
+  // A missed visit: contact the patient to rebook. Without it the page crashed on the first no-show.
+  NO_SHOW: { label: 'No-show', style: 'bg-warning-soft text-amber-800' },
 } as const;
 
 /** What needs a person: urgent symptoms (first), call-back requests, and questions the assistant passed on. */

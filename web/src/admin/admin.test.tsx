@@ -202,6 +202,18 @@ describe('A6. handoffs', () => {
   });
 });
 
+describe('A6d. a no-show task', () => {
+  it('is listed with its own label (the page used to crash on one)', async () => {
+    staffApi(RECEPTION, {
+      'GET /staff/handoffs': {
+        body: [{ id: 'h9', reason: 'Missed their 11:00 follow-up.', kind: 'NO_SHOW', preferredTime: null, status: 'OPEN', createdAt: '2030-01-07T06:30:00.000Z', conversationId: null, patient: { fullName: 'Kamran Shah', email: 'k@example.com' } }],
+      },
+    });
+    renderApp('/admin/handoffs');
+    expect(await screen.findByRole('listitem', { name: 'No-show Kamran Shah' })).toBeInTheDocument();
+  });
+});
+
 describe('A6c. urgent alerts, call backs and "attention needed"', () => {
   it('shows each kind with its badge and the best time to call', async () => {
     staffApi(RECEPTION, {
