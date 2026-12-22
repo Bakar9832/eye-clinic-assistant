@@ -69,6 +69,12 @@ describe('a chat turn', () => {
     expect((await browser.get(`/chat/${res.body.conversationId}`)).body[1].cards).toEqual([card]);
   });
 
+  it('two tools that both need a login give one login card', async () => {
+    t.agent.respond = async () => ({ reply: 'Please log in first.', cards: [{ type: 'login_prompt' }, { type: 'login_prompt' }] });
+    const res = await t.browser().post('/chat').send({ message: 'Show my appointments and results' }).expect(200);
+    expect(res.body.cards).toEqual([{ type: 'login_prompt' }]);
+  });
+
   it("the patient's own date of birth never comes back in a reply, even if the model repeats it", async () => {
     // The seeded demo patient was born on 1990-01-15.
     t.agent.respond = async () => ({ reply: 'Please confirm 1990-01-15 in the secure box on the page.', cards: [] });

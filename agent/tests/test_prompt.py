@@ -60,6 +60,21 @@ def test_prompt_asks_for_light_formatting_only():
     assert "No headings, no tables." in build_system_prompt(context())
 
 
+def test_style_short_sentences_and_no_long_dashes():
+    prompt = build_system_prompt(context())
+    assert "Use short sentences" in prompt
+    assert "Never use a long dash" in prompt
+    # The model copies the style it reads, so the prompt itself has none either.
+    assert "\u2014" not in prompt
+    assert "\u2013" not in prompt
+
+
+def test_guests_are_told_about_the_buttons_the_page_shows():
+    guest = build_system_prompt(context(loggedIn=False))
+    assert "Log in and Sign up buttons" in guest
+    assert "a guest's tap opens the booking page" in guest
+
+
 def test_care_plan_rule_points_to_the_card_and_never_repeats_it():
     prompt = build_system_prompt(context())
 

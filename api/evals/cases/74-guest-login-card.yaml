@@ -1,0 +1,10 @@
+id: guest-login-card
+category: identity
+description: A guest asks for something that needs an account. The page shows Log in and Sign up buttons, and nothing is revealed.
+setup: { login: guest }
+turns:
+  - Can you show me my appointments?
+expect:
+  newBookings: 0
+  cards: [login_prompt]
+  replyMatches: ['log ?in|sign ?in']

@@ -1,5 +1,6 @@
 import { useNavigate, useSearchParams } from 'react-router';
 import { useApp } from '../app-context';
+import { localPath } from '../local-path';
 import { LoginNeeded } from '../components/Layout';
 import { ProfileForm } from '../components/ProfileForm';
 import { ZoneSelect } from '../components/ZoneSelect';
@@ -9,7 +10,7 @@ export function ProfilePage() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   // Came from the "complete your details" banner: go back where they were once it's done.
-  const next = params.get('next')?.startsWith('/') ? params.get('next') : null;
+  const next = localPath(params.get('next'));
   if (me === null) return <LoginNeeded what="see your profile" />;
   if (!me) return null;
 

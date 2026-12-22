@@ -203,6 +203,52 @@ describe('the chat', () => {
     });
   });
 
+  describe('a guest gets ways on, not dead ends', () => {
+    it('free times are links to the booking page with the visit, doctor, day and time chosen; nothing is booked', async () => {
+      // 20:30 UTC on Sunday is 01:30 on Monday at the clinic: the day must be the clinic's.
+      const start = '2030-01-06T20:30:00.000Z';
+      const api = mockApi({
+        'POST /chat': {
+          body: { conversationId: 'c', reply: 'Two times are free.', cards: [{ type: 'slot_choices', typeCode: 'FOLLOW_UP', typeName: 'Follow-up visit', slots: [{ start, doctorId: 'doc-ayesha', doctor: 'Dr Ayesha' }] }] },
+        },
+      });
+      renderApp('/assistant');
+      await say('When can I see Dr Ayesha?');
+
+      const times = await screen.findByRole('region', { name: 'Free times' });
+      const link = within(times).getByRole('link');
+      const [path, query] = link.getAttribute('href')!.split('?');
+      expect(path).toBe('/calendar');
+      expect(Object.fromEntries(new URLSearchParams(query))).toEqual({ type: 'FOLLOW_UP', day: '2030-01-07', start, doctor: 'doc-ayesha', slotDoctor: 'doc-ayesha' });
+      expect(within(times).queryByRole('button')).toBeNull();
+      expect(api.calls.some((c) => c.path.endsWith('/book'))).toBe(false);
+    });
+
+    it('a login card has Log in and Sign up, both coming back to the assistant', async () => {
+      mockApi({ 'POST /chat': { body: { conversationId: 'c', reply: 'Please log in to see your appointments.', cards: [{ type: 'login_prompt' }] } } });
+      renderApp('/assistant');
+      await say('Show my appointments');
+
+      const card = await screen.findByRole('region', { name: 'Log in to continue' });
+      expect(within(card).getByRole('link', { name: 'Log in' })).toHaveAttribute('href', '/login?next=%2Fassistant');
+      expect(within(card).getByRole('link', { name: 'Sign up' })).toHaveAttribute('href', '/login?mode=signup&next=%2Fassistant');
+    });
+
+    it('care plans are offered to logged-in patients only', async () => {
+      mockApi({});
+      const guest = renderApp('/assistant');
+      expect(await screen.findByText(/Chatting as a guest/)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Show my care plan' })).toBeNull();
+      guest.unmount();
+
+      const api = mockApi({ 'GET /me': { body: DEMO }, 'POST /chat': { body: { conversationId: 'c', reply: 'Here it is.', cards: [] } } });
+      renderApp('/assistant');
+      expect(await screen.findByText(/show the care plan your doctor sent/)).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Show my care plan' }));
+      expect(api.calls.find((c) => c.path === '/chat')?.body).toMatchObject({ message: 'Show me my care plan.' });
+    });
+  });
+
   describe('W-WAKE. a sleeping agent service (free hosting)', () => {
     it('W-WAKE1. loading any page sends one light warm-up request; an awake agent shows "Assistant online"', async () => {
       const api = mockApi({});

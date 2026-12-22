@@ -24,7 +24,7 @@ A script for recording the demo. Every name, email and date of birth on screen i
 | 0:45–1:05 | Switch to the doctor. On the row, click **Record outcome**, choose **No change**, type a short note and click **Save outcome**. Then click **Add care plan**, **Dry eye care**, **Preview and send**, **Send to patient**. | "The doctor records the outcome and a note in their own words. Then a care plan: items from the clinic's own list, with directions the doctor can edit. What they preview is exactly what the patient gets. The badge changes to Sent." |
 | 1:05–1:15 | Phone window. Open the link from the email (or the front desk's **Copy link**), type the date of birth, and the plan opens. | "The patient gets a private link by email. It asks for their date of birth, locks after five wrong tries and expires in 30 days." |
 | 1:15–1:25 | Patient window, the chat. Type **Which drops did the doctor mean?** and send. The care plan card appears. | "Later the patient asks which drops. The AI never sees what the doctor wrote: it can only show the plan, word for word, and offer a call back." |
-| 1:25–1:30 | Cut back to the front page, "The AI talks, the code decides", then the GitHub link. | "The AI talks, the code decides. It's tested on 71 scripted conversations. The code is on GitHub." |
+| 1:25–1:30 | Cut back to the front page, "The AI talks, the code decides", then the GitHub link. | "The AI talks, the code decides. It's tested on 74 scripted conversations. The code is on GitHub." |
 
 ## If something goes wrong while recording
 

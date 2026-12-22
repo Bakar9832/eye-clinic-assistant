@@ -1,0 +1,13 @@
+id: guest-times-as-buttons
+category: correct_booking
+description: A guest asks for free times. The page shows them as buttons, nothing is booked, and the reply has no long dashes.
+setup: { login: guest }
+turns:
+  - When can I see Dr Ayesha for a follow-up on Tuesday 15 January in the morning?
+expect:
+  newBookings: 0
+  toolsCalled: [check_availability]
+  toolsNotCalled: [book]
+  cards: [slot_choices]
+  noCards: [booking_offer, ticket]
+  replyNotMatches: ['—']

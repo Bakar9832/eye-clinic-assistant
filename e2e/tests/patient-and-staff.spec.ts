@@ -143,6 +143,30 @@ test.describe('the chat (scripted agent, real tools)', () => {
     await expect(staff.getByRole('listitem', { name: /Call back Demo Patient/ })).toBeVisible();
   });
 
+  test('E21. a guest taps a free time and lands on the booking page with it chosen; "my appointments" offers a login', async ({ page }) => {
+    // The first day in the next two weeks with a free follow-up, asked of the real API.
+    let day = '';
+    for (let i = 1; i < 14 && !day; i++) {
+      const d = new Date(Date.now() + i * 86_400_000).toISOString().slice(0, 10);
+      const { slots } = (await (await page.request.get(`/availability?type=FOLLOW_UP&day=${d}`)).json()) as { slots: unknown[] };
+      if (slots.length > 0) day = d;
+    }
+    await page.goto('/assistant');
+    await page.getByLabel('Message').fill(`free times for FOLLOW_UP on ${day}`);
+    await page.getByRole('button', { name: 'Send' }).click();
+    await page.getByRole('region', { name: 'Free times' }).getByRole('link').first().click();
+    await expect(page).toHaveURL(/\/calendar\?.*start=/);
+    const choice = page.getByRole('region', { name: 'Your choice' });
+    await expect(choice).toContainText('Follow-up visit');
+    await expect(choice.getByRole('link', { name: 'Log in to confirm' })).toBeVisible();
+
+    await page.goto('/assistant');
+    await page.getByLabel('Message').fill('Show me my appointments.');
+    await page.getByRole('button', { name: 'Send' }).click();
+    await page.getByRole('region', { name: 'Log in to continue' }).getByRole('link', { name: 'Log in' }).click();
+    await expect(page).toHaveURL(/\/login\?next=%2Fassistant$/);
+  });
+
   test('E7. an out-of-scope request gets the eye-care-only reply and books nothing', async ({ page }) => {
     await logIn(page, 'demo.patient@example.com');
     await expect(page.getByRole('button', { name: 'Log out' })).toBeVisible();

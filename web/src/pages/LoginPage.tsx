@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { api, errorText } from '../api/client';
 import { useApp } from '../app-context';
+import { localPath } from '../local-path';
 
 type Mode = 'login' | 'signup' | 'reset';
 
@@ -21,7 +22,7 @@ export function LoginPage() {
   const { refreshMe } = useApp();
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const next = params.get('next')?.startsWith('/') ? params.get('next')! : '/assistant';
+  const next = localPath(params.get('next')) ?? '/assistant';
 
   // "Sign up" in the header opens this page in its create-account mode.
   const wanted: Mode = params.get('mode') === 'signup' ? 'signup' : 'login';

@@ -6,7 +6,7 @@ import type { PatientCarePlan } from '../../api/types';
 export const SAMPLE_ZONE = 'Asia/Karachi';
 
 /** From the repo, not invented: the number of eval case files (a test keeps them equal). */
-export const EVAL_CASES = 71;
+export const EVAL_CASES = 74;
 
 export const LINKS = {
   github: 'https://github.com/Bakar9832/eye-clinic-assistant',

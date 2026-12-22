@@ -94,6 +94,8 @@ export function CalendarPage() {
   const soonest = withTimes[0]?.slots[0] ?? null;
   const loadingWeek = days.length === 0 || days.some((d) => d.status === 'loading');
   const failedDays = days.filter((d) => d.status === 'error');
+  // A link (from the chat, or back from login) to a time someone has taken since.
+  const gone = Boolean(params.get('start')) && !chosen && !loadingWeek && failedDays.length === 0;
   const emptyWeek = days.length > 0 && days.every((d) => d.status === 'ready' && d.slots.length === 0);
   const retryFailed = () => availability.forEach((q) => q.isError && void q.refetch());
   /** Earlier/Later: a new week starts with no day or time chosen (its first free day is picked). */
@@ -188,6 +190,11 @@ export function CalendarPage() {
       </Step>
 
       <Step id="step-time" number={3} title="Pick a time">
+        {gone && (
+          <p role="status" className="rounded-lg border border-line bg-surface p-4">
+            That time is no longer free. Please pick another.
+          </p>
+        )}
         {selectedDay ? (
           <>
             <p className="text-ink-muted">{selectedDay.fullName}. Times are in clinic time.</p>

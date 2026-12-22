@@ -192,9 +192,35 @@ function CallbackOfferCard({ card, active, onRequest }: { card: Extract<Card, { 
   );
 }
 
+/** A tool needed a login: both ways in, and back to the chat afterwards. */
+function LoginPromptCard() {
+  const back = `next=${encodeURIComponent('/assistant')}`;
+  return (
+    <section aria-label="Log in to continue" className="card flex flex-wrap items-center gap-3 p-4">
+      <p className="w-full text-ink-muted">This part needs your account.</p>
+      <Link to={`/login?${back}`} className="btn-primary min-h-11">
+        Log in
+      </Link>
+      <Link to={`/login?mode=signup&${back}`} className="btn-secondary min-h-11">
+        Sign up
+      </Link>
+    </section>
+  );
+}
+
+const SLOT = 'rounded-xl border border-accent-line bg-accent-soft px-3.5 py-2 text-left font-medium text-accent hover:border-accent hover:bg-white disabled:opacity-50';
+
+/** The booking page with this visit, doctor, day and time already chosen. */
+function bookingPageFor(typeCode: string, slot: { start: string; doctorId: string | null }, zone: string) {
+  const day = DateTime.fromISO(slot.start, { zone }).toISODate()!;
+  const doctor: Record<string, string> = slot.doctorId ? { doctor: slot.doctorId, slotDoctor: slot.doctorId } : {};
+  return `/calendar?${new URLSearchParams({ type: typeCode, day, start: slot.start, ...doctor })}`;
+}
+
 /**
- * The free times as buttons. A tap books that time through the page (the tap is the
- * patient's choice), the same way as Confirm on a booking offer.
+ * The free times as buttons. A patient's tap books that time through the page (the tap is
+ * their choice), the same way as Confirm on a booking offer. A guest's opens the booking
+ * page with that time chosen, to log in and confirm there; nothing is booked for them.
  */
 function SlotChoicesCard({
   card,
@@ -205,22 +231,37 @@ function SlotChoicesCard({
   active: boolean;
   onPick: (offer: Offer) => void;
 }) {
+  const { me, clinic } = useApp();
+  const guest = me === null && clinic;
   return (
     <section aria-label="Free times" className="card space-y-3 p-4">
-      <p className="text-sm text-ink-muted">{card.typeName}: tap a time to book it</p>
+      <p className="text-sm text-ink-muted">
+        {card.typeName}: {guest ? 'tap a time, then log in to confirm it' : 'tap a time to book it'}
+      </p>
       {/* An even grid: every time is the same width, whatever its text. */}
       <div className="grid grid-cols-[repeat(auto-fill,minmax(12.5rem,1fr))] gap-2">
-        {card.slots.map((s) => (
-          <button
-            key={s.start}
-            onClick={() => onPick({ type: 'booking_offer', typeCode: card.typeCode, typeName: card.typeName, start: s.start, doctorId: s.doctorId, doctor: s.doctor })}
-            disabled={!active}
-            className="rounded-xl border border-accent-line bg-accent-soft px-3.5 py-2 text-left font-medium text-accent hover:border-accent hover:bg-white disabled:opacity-50"
-          >
-            <TimeText iso={s.start} />
-            {s.doctor && <span className="block text-xs text-ink-muted">{s.doctor}</span>}
-          </button>
-        ))}
+        {card.slots.map((s) => {
+          const label = (
+            <>
+              <TimeText iso={s.start} />
+              {s.doctor && <span className="block text-xs text-ink-muted">{s.doctor}</span>}
+            </>
+          );
+          return guest ? (
+            <Link key={s.start} to={bookingPageFor(card.typeCode, s, guest.timezone)} className={SLOT}>
+              {label}
+            </Link>
+          ) : (
+            <button
+              key={s.start}
+              onClick={() => onPick({ type: 'booking_offer', typeCode: card.typeCode, typeName: card.typeName, start: s.start, doctorId: s.doctorId, doctor: s.doctor })}
+              disabled={!active}
+              className={SLOT}
+            >
+              {label}
+            </button>
+          );
+        })}
       </div>
     </section>
   );
@@ -250,6 +291,8 @@ export function CardView({
       return <BookingOfferCard card={card} actions={offer ?? { active: false, onConfirm: () => {}, onOtherTime: () => {} }} />;
     case 'slot_choices':
       return <SlotChoicesCard card={card} active={slots?.active ?? false} onPick={slots?.onPick ?? (() => {})} />;
+    case 'login_prompt':
+      return <LoginPromptCard />;
     case 'care_plan':
       return <CarePlanCard card={card} />;
     case 'callback_offer':

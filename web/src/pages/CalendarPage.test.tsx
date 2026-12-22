@@ -1,5 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { DateTime } from 'luxon';
 import { DEMO, mockApi, renderApp } from '../test/render';
 
 const TYPES = [
@@ -90,6 +91,21 @@ describe('the booking calendar', () => {
     const bar = screen.getByRole('region', { name: 'Your choice' });
     expect(within(bar).getByRole('link', { name: 'Log in to confirm' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Log in to confirm' })).toBeNull();
+  });
+
+  it('W11d. opened with a time chosen (from the chat): it is ready to confirm; a taken one says so', async () => {
+    calendarApi(null);
+    const day = DateTime.now().setZone('Asia/Karachi').plus({ days: 2 }).toISODate()!;
+    const at = (start: string) => `/calendar?${new URLSearchParams({ type: 'ROUTINE_EYE_TEST', day, start, doctor: 'doc-ayesha', slotDoctor: 'doc-ayesha' })}`;
+    const free = renderApp(at(`${day}T05:00:00.000Z`));
+    const bar = await screen.findByRole('region', { name: 'Your choice' });
+    expect(within(bar).getByRole('link', { name: 'Log in to confirm' })).toBeInTheDocument();
+    expect(screen.queryByText(/no longer free/)).toBeNull();
+    free.unmount();
+
+    renderApp(at(`${day}T06:00:00.000Z`));
+    expect(await screen.findByText('That time is no longer free. Please pick another.')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Your choice' })).toBeNull();
   });
 
   it('W11b. logged in: books the chosen time with that doctor and shows the ticket', async () => {

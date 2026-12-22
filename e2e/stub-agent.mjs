@@ -5,6 +5,8 @@
 //   "book FOLLOW_UP on 2030-01-07 at 10:00"  → the book tool (ticket card, or the refusal)
 //   anything about a person / call back      → request_callback
 //   the doctor's drops / care plan           → get_my_care_plan (its card, or the date-of-birth box)
+//   "free times for FOLLOW_UP on 2030-01-07" → check_availability (the times as buttons)
+//   "my appointments"                         → get_my_appointments (a guest gets the login card)
 //   teeth, ears, a general check-up          → the eye-care-only reply, no tool
 //   anything else                            → a short help message
 
@@ -42,6 +44,15 @@ async function respond({ messages, agentToken }) {
     const { data, isError, cards } = await callTool(agentToken, 'book', { type: book[1].toUpperCase(), date: book[2], time: book[3] });
     if (isError) return { reply: reasonOf(data), cards: [] };
     return { reply: `Booked. Your reference is ${data.reference}.`, cards };
+  }
+  const times = /free times for (\w+) on (\d{4}-\d{2}-\d{2})/i.exec(text);
+  if (times) {
+    const { data, isError, cards } = await callTool(agentToken, 'check_availability', { type: times[1].toUpperCase(), date_from: times[2] });
+    return { reply: isError ? reasonOf(data) : cards.length ? 'These times are free.' : 'Nothing is free that day.', cards };
+  }
+  if (/\bmy appointments\b/.test(lower)) {
+    const { data, isError, cards } = await callTool(agentToken, 'get_my_appointments', {});
+    return { reply: isError ? 'Please log in to see your appointments.' : `You have ${data.appointments?.length ?? 0} appointments.`, cards };
   }
   if (/\b(person|human|someone|call me|call back)\b/.test(lower)) {
     const { data, isError } = await callTool(agentToken, 'request_callback', { reason: 'Asked to speak to a person.' });

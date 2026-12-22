@@ -68,8 +68,10 @@ export type Card =
   | { type: 'booking_offer'; typeCode: string; typeName: string; start: string; doctorId: string | null; doctor: string | null }
   /** Added by the API when a chat stalls: ask the clinic to call back. */
   | { type: 'callback_offer'; loggedIn: boolean }
-  /** The free times the agent found, as buttons: a tap books that time. */
+  /** The free times the agent found, as buttons: a tap books that time (a guest's opens the booking page). */
   | { type: 'slot_choices'; typeCode: string; typeName: string; slots: { start: string; doctorId: string | null; doctor: string | null }[] }
+  /** Added by the API when a tool needs a login. */
+  | { type: 'login_prompt' }
   // The doctor's care plan. Saved chats keep it as plan: null, and the page links to Results.
   | { type: 'care_plan'; plan: PatientCarePlan | null };
 

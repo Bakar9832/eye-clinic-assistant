@@ -145,7 +145,7 @@ describe('T3b. appointment types the model can choose from', () => {
 });
 
 describe('T3c. free times as buttons', () => {
-  it('a logged-in patient gets a slot_choices card from the real free times (at most 8); a guest gets none', async () => {
+  it('a logged-in patient gets a slot_choices card from the real free times (at most 8); a guest gets the same card', async () => {
     const { client } = await asPatient();
     const result = await call(client, 'check_availability', { type: 'FOLLOW_UP', date_from: MON, doctor: 'Dr Ayesha' });
     const [card] = cardsOf(result) as { type: string; typeCode: string; typeName: string; slots: { start: string; doctorId: string; doctor: string }[] }[];
@@ -158,7 +158,9 @@ describe('T3c. free times as buttons', () => {
     expect(DateTime.fromISO(card.slots[0].start, { zone: ZONE }).toFormat('HH:mm')).toBe(days[0].slots[0].clinic_time);
 
     const guest = await mcpClient(t, await agentTokenFor(t, t.browser()));
-    expect(cardsOf(await call(guest, 'check_availability', { type: 'FOLLOW_UP', date_from: MON }))).toEqual([]);
+    expect(cardsOf(await call(guest, 'check_availability', { type: 'FOLLOW_UP', date_from: MON, doctor: 'Dr Ayesha' }))).toEqual([card]);
+    // Nothing free, no card: Sunday is closed.
+    expect(cardsOf(await call(guest, 'check_availability', { type: 'FOLLOW_UP', date_from: '2030-01-13' }))).toEqual([]);
   });
 });
 
@@ -178,10 +180,12 @@ describe('T2. without login', () => {
       ['get_my_outcome', {}],
       ['get_offers', {}],
       ['cancel', { reference: 'EC-ABCDEF' }],
+      ['request_callback', { reason: 'Wants a call.' }],
     ] as const) {
       const result = await call(client, name, args);
       expect(result.isError, name).toBe(true);
       expect(toolData(result).error, name).toBe('LOGIN_REQUIRED');
+      expect(cardsOf(result), name).toEqual([{ type: 'login_prompt' }]);
     }
   });
 });
@@ -297,7 +301,7 @@ describe('P. propose_booking: a question about one time books nothing', () => {
     expect(await t.prisma.appointment.count()).toBe(0);
   });
 
-  it('P2. a taken time: NOT_FREE with the closest free times, and no card', async () => {
+  it('P2. a taken time: NOT_FREE with the closest free times, also as buttons', async () => {
     const two = await asPatient('test.two@example.com');
     await call(two.client, 'book', { type: 'FOLLOW_UP', date: MON, time: '10:00' });
 
@@ -307,15 +311,22 @@ describe('P. propose_booking: a question about one time books nothing', () => {
     const data = toolData(result) as { status: string; closest_free: { clinic_time: string }[] };
     expect(data.status).toBe('NOT_FREE');
     expect(data.closest_free.map((s) => s.clinic_time)).toEqual(['09:30', '09:45', '10:15', '10:30']);
-    expect(cardsOf(result)).toEqual([]);
+    const [card] = cardsOf(result) as { type: string; slots: { start: string }[] }[];
+    expect(card.type).toBe('slot_choices');
+    expect(card.slots.map((s) => DateTime.fromISO(s.start, { zone: ZONE }).toFormat('HH:mm'))).toEqual(['09:30', '09:45', '10:15', '10:30']);
   });
 
-  it('P3. a guest hears that it is free, but gets no Confirm card (booking needs a login)', async () => {
+  it('P3. a guest hears that it is free and gets that time as a button, never a Confirm card (booking needs a login)', async () => {
     const client = await mcpClient(t, await agentTokenFor(t, t.browser()));
     const result = await ask(client, '10:00');
 
     expect(toolData(result)).toMatchObject({ status: 'FREE', clinic_time: '10:00' });
-    expect(cardsOf(result)).toEqual([]);
+    expect(cardsOf(result)).toEqual([
+      expect.objectContaining({
+        type: 'slot_choices',
+        slots: [{ start: DateTime.fromISO(`${MON}T10:00`, { zone: ZONE }).toUTC().toISO(), doctorId: clinic.resources.ayesha.id, doctor: 'Dr Ayesha' }],
+      }),
+    ]);
     expect(await t.prisma.appointment.count()).toBe(0);
   });
 });

@@ -190,7 +190,7 @@ All of these run in GitHub Actions on every push.
 
 ### Evals
 
-The agent is also tested on 71 scripted patient conversations across 15 categories (correct booking, rescheduling, urgent symptoms, medical advice it must refuse, out-of-scope requests, identity checks and more). Five are about care plans: "which drops did the doctor mean?", "how often?", no plan sent, asking to swap an item, and asking for another patient's plan. The assistant must point to the card without naming or quoting anything in it. Each case runs against the real API, the real agent and a real model.
+The agent is also tested on 74 scripted patient conversations across 15 categories (correct booking, rescheduling, urgent symptoms, medical advice it must refuse, out-of-scope requests, identity checks and more). Five are about care plans: "which drops did the doctor mean?", "how often?", no plan sent, asking to swap an item, and asking for another patient's plan. The assistant must point to the card without naming or quoting anything in it. Three check what a guest gets: free times as buttons, the closest times when one is taken, and a login card. Each case runs against the real API, the real agent and a real model.
 
 Scoring is done by code that checks the database, so a case only passes if the agent actually did the right thing, not just said it. An LLM grader is used only to judge wording. Evals run on a local model through Ollama, so testing costs nothing in API usage.
 

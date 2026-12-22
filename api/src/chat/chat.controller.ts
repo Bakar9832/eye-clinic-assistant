@@ -13,7 +13,7 @@ import { Clock } from '../clock.js';
 import { PrismaClient, type Prisma } from '../generated/prisma/client.js';
 import { httpError } from '../http/http-error.js';
 import { IsTimezone } from '../http/is-timezone.js';
-import { doctorOf, storedCards, ticketCard } from '../mcp/clinic-tools.service.js';
+import { doctorOf, storedCards, withoutRepeatedLogin, ticketCard } from '../mcp/clinic-tools.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { requestCallback } from '../guardrails/callbacks.js';
 import { recordGuardrail } from '../guardrails/guardrails.js';
@@ -152,6 +152,7 @@ export class ChatController {
     }
 
     const reply = redactDateOfBirth(turn.reply.trim(), patient?.dateOfBirth) || 'Sorry, I could not answer that. Could you rephrase?';
+    turn.cards = withoutRepeatedLogin(turn.cards);
     // A stalled chat always gets the call-back button, added here so it never depends on the model.
     if (stalled) turn.cards = [...turn.cards, { type: 'callback_offer', loggedIn: owner.patientId !== null }];
     const answeredAt = this.clock.now();

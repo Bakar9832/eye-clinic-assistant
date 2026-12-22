@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { ArrowUp, CalendarCheck, CalendarClock, CalendarPlus, Clock, FileText, ListChecks, type LucideIcon } from 'lucide-react';
+import { ArrowUp, CalendarCheck, CalendarClock, CalendarPlus, ClipboardList, Clock, FileText, ListChecks, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { api, ApiError, errorText, isConnectionProblem } from '../api/client';
@@ -34,6 +34,7 @@ const QUICK_ACTIONS: { label: string; message: string; icon: LucideIcon; loggedI
   { label: 'Show my appointments', message: 'Show me my appointments.', icon: CalendarCheck, loggedIn: true },
   { label: 'Move or cancel a visit', message: "I'd like to move or cancel an appointment.", icon: CalendarClock, loggedIn: true },
   { label: 'Are my results in?', message: 'Are my results in?', icon: FileText, loggedIn: true },
+  { label: 'Show my care plan', message: 'Show me my care plan.', icon: ClipboardList, loggedIn: true },
 ];
 
 const SLOW_REPLY_MS = 8_000;
@@ -43,6 +44,8 @@ export const WAKING_TEXT = 'Waking up the assistant, this can take up to a minut
 
 const GREETING =
   "Hi! I can check free times, book, move or cancel appointments, and tell you when your results are in. What can I do for you?";
+const PATIENT_GREETING =
+  "Hi! I can check free times, book, move or cancel appointments, tell you when your results are in, and show the care plan your doctor sent. What can I do for you?";
 
 export function ChatPage() {
   const { me, viewerZone, agent, waitForAgent } = useApp();
@@ -185,7 +188,7 @@ export function ChatPage() {
               )}
             </div>
           )}
-          <Message role="assistant" text={GREETING} />
+          <Message role="assistant" text={me ? PATIENT_GREETING : GREETING} />
           {!started && (
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
               {actions.map((a) => (
