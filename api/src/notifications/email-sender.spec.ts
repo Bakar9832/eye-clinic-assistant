@@ -1,4 +1,4 @@
-import { ConsoleEmailSender, SmtpEmailSender, emailSenderFromEnv, hideLinkSecrets } from './email-sender.js';
+import { ConsoleEmailSender, SmtpEmailSender, emailSenderFromEnv, hideLinkSecrets, isReservedAddress } from './email-sender.js';
 
 describe('choosing the email sender from .env', () => {
   it('no SMTP_HOST: the console, as in development', () => {
@@ -13,14 +13,40 @@ describe('choosing the email sender from .env', () => {
     const sendMail = vi.fn().mockResolvedValue({});
     const sender = new SmtpEmailSender({ sendMail }, 'Demo Eye Clinic <clinic@example.com>');
 
-    await sender.send({ to: 'test.two@example.com', subject: 'Hi', text: 'Body' });
+    await sender.send({ to: 'someone@clinic-mail.pk', subject: 'Hi', text: 'Body' });
 
     expect(sendMail).toHaveBeenCalledWith({
       from: 'Demo Eye Clinic <clinic@example.com>',
-      to: 'test.two@example.com',
+      to: 'someone@clinic-mail.pk',
       subject: 'Hi',
       text: 'Body',
     });
+  });
+});
+
+describe('reserved test addresses', () => {
+  it.each([
+    ['hina.malik@example.com', true],
+    ['A@EXAMPLE.ORG', true],
+    ['a@mail.example.com', true],
+    ['reception@clinic.example', true],
+    ['a@b.test', true],
+    ['a@b.invalid', true],
+    ['a@myexample.com', false],
+    ['a@example.com.pk', false],
+    ['a@test.com', false],
+    ['demo@mail.co', false],
+  ])('%s: reserved is %s', (email, reserved) => {
+    expect(isReservedAddress(email)).toBe(reserved);
+  });
+
+  it('are never handed to the mail server; the log names neither the address nor the content', async () => {
+    const sendMail = vi.fn();
+    const sender = new SmtpEmailSender({ sendMail }, 'Clinic <clinic@clinic-mail.pk>');
+    const log = vi.spyOn((sender as unknown as { logger: { log: (m: string) => void } }).logger, 'log').mockImplementation(() => {});
+    await sender.send({ to: 'hina.malik@example.com', subject: 'Your care plan', text: 'https://x.example/plan#secret.token' });
+    expect(sendMail).not.toHaveBeenCalled();
+    expect(log.mock.calls).toEqual([['Skipped an email to a reserved test address.']]);
   });
 });
 

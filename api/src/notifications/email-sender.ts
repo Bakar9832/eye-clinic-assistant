@@ -32,10 +32,22 @@ export function hideLinkSecrets(text: string): string {
 }
 
 /**
+ * Domains set aside for examples and tests (RFC 2606): no one can own them, so mail there
+ * is never delivered. Every made-up patient has such an address.
+ */
+export function isReservedAddress(email: string): boolean {
+  const domain = email.trim().toLowerCase().split('@').at(-1) ?? '';
+  return /(^|\.)example\.(com|net|org)$/.test(domain) || /(^|\.)(example|test|invalid|localhost)$/.test(domain);
+}
+
+/**
  * Any SMTP server: Mailpit on this PC during development (catches everything, sends
- * nothing), a real provider later. Switching is a .env change.
+ * nothing), a real provider later. Switching is a .env change. Reserved test addresses are
+ * skipped, and count as sent so nothing retries them; the log says only that one was skipped.
  */
 export class SmtpEmailSender extends EmailSender {
+  private readonly logger = new Logger('Email');
+
   constructor(
     private readonly transport: Pick<Transporter, 'sendMail'>,
     private readonly from: string,
@@ -44,6 +56,10 @@ export class SmtpEmailSender extends EmailSender {
   }
 
   async send(email: Email) {
+    if (isReservedAddress(email.to)) {
+      this.logger.log('Skipped an email to a reserved test address.');
+      return;
+    }
     await this.transport.sendMail({ from: this.from, to: email.to, subject: email.subject, text: email.text });
   }
 }

@@ -57,6 +57,52 @@ npm run set-password -- patient demo.patient@example.com
 Remove-Item Env:NEW_PASSWORD, Env:DATABASE_URL
 ```
 
+### Demo accounts and demo data
+
+Three accounts testers can log in with, all made up: `hina.malik@example.com` (patient),
+`sana.tariq@example.com` (Dr Sana) and `zara.siddiqui@example.com` (front desk, at `/admin`).
+
+**Once**, after deploying (the API adds the new columns when it starts), and again whenever
+you want a new password. This also moves accounts made with the old `mail.co` addresses,
+which were on a real domain, and logs them out. If the clinic's care plan item list is
+empty (a database older than care plans), it adds the standard one. The password is typed at a prompt, so it
+isn't saved in your PowerShell history. Use a long one: the front desk account can see
+every patient on the site.
+
+```powershell
+cd api
+$env:DATABASE_URL = "<the session pooler string>"
+$env:DEMO_ACCOUNTS_PASSWORD = [Net.NetworkCredential]::new('', (Read-Host "Demo password" -AsSecureString)).Password
+npm run demo-accounts
+npm run demo-day
+Remove-Item Env:DEMO_ACCOUNTS_PASSWORD, Env:DATABASE_URL
+```
+
+**Every day you show the demo** (it needs no password):
+
+```powershell
+cd api
+$env:DATABASE_URL = "<the session pooler string>"
+npm run demo-day
+Remove-Item Env:DATABASE_URL
+```
+
+`demo-day` fills today for Dr Sana (two finished visits, one patient checked in, two later
+ones), gives the demo patient a past result with a care plan and one upcoming visit, and
+leaves one open call-back in Handoffs. Good to know:
+
+- It is safe to run again: it finds its own rows by their `demo_key` and adds only what is
+  missing. It never deletes anything or changes anyone else's data, and it leaves its own
+  visits alone once a tester has cancelled or moved them.
+- It fills one day. The next day's schedule is empty until you run it again; that run also
+  completes yesterday's demo visits that nobody finished.
+- Dr Sana works weekends too, so the demo works on any day. The public calendar therefore
+  offers short follow-ups with her on Saturdays and Sundays.
+- Run in the evening (clinic time), the "later" visits are already past on the clock.
+- Audit entries carry the time you ran it and the source SYSTEM.
+- The API never emails reserved test domains (`example.com`, `.example`, `.test`,
+  `.invalid`), so no demo message can reach a real person.
+
 Staff can't sign up or reset their own password (their addresses are made up); this script
 is how it's done. Patients sign up on the site with an emailed code, so **sign-up needs real
 email** (the SMTP settings below).
