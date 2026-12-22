@@ -7,6 +7,7 @@ import { ChatPage } from './pages/ChatPage';
 import { FrontPage } from './pages/FrontPage';
 import { LoginPage } from './pages/LoginPage';
 import { MyAppointmentsPage } from './pages/MyAppointmentsPage';
+import { NotFoundPage } from './pages/NotFoundPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { ResultsPage } from './pages/ResultsPage';
 
@@ -28,6 +29,7 @@ export function App() {
         <Route path="profile" element={<ProfilePage />} />
         <Route path="login" element={<LoginPage />} />
       </Route>
+      <Route path="*" element={<NotFoundPage />} />
     </Routes>
   );
 }

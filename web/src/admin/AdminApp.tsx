@@ -3,6 +3,7 @@ import { NavLink, Navigate, Outlet, Route, Routes, useNavigate } from 'react-rou
 import { api } from '../api/client';
 import { useApp } from '../app-context';
 import { LogoMark } from '../components/LogoMark';
+import { NotFoundPage } from '../pages/NotFoundPage';
 import { AdminLoginPage } from './AdminLoginPage';
 import { AuditPage } from './AuditPage';
 import { GlassesPage } from './GlassesPage';
@@ -48,6 +49,7 @@ export function AdminApp() {
         <Route path="patients" element={<Only needs={['patient.search']}><PatientsPage /></Only>} />
         <Route path="patients/:id" element={<Only needs={['patient.view_profile']}><PatientPage /></Only>} />
       </Route>
+      <Route path="*" element={<NotFoundPage />} />
     </Routes>
   );
 }

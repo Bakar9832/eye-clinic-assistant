@@ -298,7 +298,8 @@ function TimeGroup({
             onSelect={() => onSelect(slot)}
             tabIndex={slot === stop ? 0 : -1}
             // Past the first few on a phone, until "Show more" (a chosen time always shows).
-            className={`text-center ${hidden && i >= PHONE_FIRST && !isSelected(slot) ? 'max-sm:hidden' : ''}`}
+            // scroll-mb: a time reached with the keyboard stops above the sticky bar, not under it.
+            className={`scroll-mb-28 text-center ${hidden && i >= PHONE_FIRST && !isSelected(slot) ? 'max-sm:hidden' : ''}`}
           >
             <span className="flex flex-col items-center">
               <TimeText iso={slot.start} compact large />

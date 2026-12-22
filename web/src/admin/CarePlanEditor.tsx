@@ -189,6 +189,8 @@ function PlanEditor({
   const [query, setQuery] = useState('');
   const [previewing, setPreviewing] = useState(false);
   const [saved, setSaved] = useState(false);
+  /** Items a quick start had no room for. */
+  const [leftOut, setLeftOut] = useState<string[]>([]);
   const base = `/staff/appointments/${a.id}/care-plan`;
   const body = { items: lines.map((l) => ({ itemCode: l.itemCode, directions: l.directions.trim() })) };
 
@@ -213,6 +215,7 @@ function PlanEditor({
   const change = (next: Line[]) => {
     setLines(next);
     setSaved(false);
+    setLeftOut([]);
   };
   const add = (item: CareItem) => change([...lines, { itemCode: item.code, name: item.name, directions: item.defaultDirections }]);
   const move = (from: number, to: number) => {
@@ -220,8 +223,13 @@ function PlanEditor({
     [next[from], next[to]] = [next[to], next[from]];
     change(next);
   };
-  const quickStart = (codes: string[]) =>
-    change(codes.flatMap((c) => (byCode.has(c) ? [{ itemCode: c, name: byCode.get(c)!.name, directions: byCode.get(c)!.defaultDirections }] : [])));
+  /** Adds only the items not in the plan yet, after what's there: edited directions are never touched. */
+  const quickStart = (codes: string[]) => {
+    const missing = codes.flatMap((c) => (byCode.has(c) && !chosen.has(c) ? [byCode.get(c)!] : []));
+    const fits = missing.slice(0, MAX_ITEMS - lines.length);
+    if (fits.length > 0) change([...lines, ...fits.map((i) => ({ itemCode: i.code, name: i.name, directions: i.defaultDirections }))]);
+    setLeftOut(missing.slice(fits.length).map((i) => i.name));
+  };
 
   if (previewing) {
     return (
@@ -246,7 +254,7 @@ function PlanEditor({
       {correcting && <p className="text-sm text-ink-muted">A correction is sent as a new version. The old link stops working and the patient gets a new email.</p>}
 
       <div className="space-y-1">
-        <p className="text-sm text-ink-muted">Quick start (fills in items you can still change)</p>
+        <p className="text-sm text-ink-muted">Quick start (adds items to your list, which you can still change)</p>
         <div role="group" aria-label="Quick starts" className="flex flex-wrap gap-1.5">
           {catalogue.quickStarts.map((s) => (
             <button key={s.key} type="button" onClick={() => quickStart(s.itemCodes)} className="btn-secondary px-2.5 py-1 text-sm">
@@ -254,6 +262,11 @@ function PlanEditor({
             </button>
           ))}
         </div>
+        {leftOut.length > 0 && (
+          <p role="status" className="text-sm text-ink-muted">
+            Not added, the plan is full: {leftOut.join(', ')}.
+          </p>
+        )}
       </div>
 
       <div className="space-y-2">

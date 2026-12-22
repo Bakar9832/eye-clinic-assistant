@@ -110,7 +110,7 @@ test('doctor: the schedule and the care plan editor; patient: the private link',
   await page.getByRole('button', { name: 'Preview and send' }).click();
   await shot(page, 'care-plan-preview');
   await page.getByRole('button', { name: 'Send to patient' }).click();
-  await expect(page.getByRole('listitem').filter({ hasText: name }).getByText('Sent', { exact: true })).toBeVisible();
+  await expect(page.getByRole('listitem').filter({ hasText: name }).getByText('Care plan sent', { exact: true })).toBeVisible();
 
   const schedule = (await (await page.request.get(`/staff/schedule?day=${today}`)).json()) as { appointments: { id: string; patient: { fullName: string } }[] };
   const visit = schedule.appointments.find((a) => a.patient.fullName === name)!;
@@ -124,4 +124,21 @@ test('doctor: the schedule and the care plan editor; patient: the private link',
   await phone.getByRole('button', { name: 'Show my care plan' }).click();
   await expect(phone.getByRole('article', { name: 'Care plan' })).toBeVisible();
   await shot(phone, 'plan-link');
+});
+
+test('booking, the empty schedule and an unknown address', async ({ page }) => {
+  await page.goto('/nope');
+  await shot(page, 'not-found');
+  await page.goto('/calendar');
+  const times = page.getByRole('region', { name: 'Pick a time' }).getByRole('button', { name: /\d:\d\d (AM|PM)/ });
+  await expect(times.first()).toBeVisible();
+  await shot(page, 'book');
+  await times.first().click();
+  await shot(page, 'book-chosen');
+
+  await staffLogIn(page, 'reception@clinic.example');
+  await shot(page, 'schedule-desk');
+  await page.getByLabel('Day', { exact: true }).fill('2020-01-05');
+  await expect(page.getByText('No appointments on this day.')).toBeVisible();
+  await shot(page, 'schedule-empty');
 });

@@ -89,4 +89,4 @@ export const MIN_REASON = 3;
 /** A care plan's status for staff lists: OPENED once the patient has read any version. */
 export type CarePlanWord = 'NONE' | 'DRAFT' | 'SENT' | 'OPENED';
 
-export const CARE_PLAN_LABELS: Record<CarePlanWord, string> = { NONE: 'No care plan', DRAFT: 'Draft', SENT: 'Sent', OPENED: 'Opened' };
+export const CARE_PLAN_LABELS: Record<CarePlanWord, string> = { NONE: 'No care plan', DRAFT: 'Draft', SENT: 'Care plan sent', OPENED: 'Care plan opened' };

@@ -75,6 +75,23 @@ describe('the booking calendar', () => {
     expect(next).toContain('slotDoctor=doc-ayesha');
   });
 
+  it('W11c. before a time is chosen: a real disabled button, no link and no bar; afterwards the link in the bar', async () => {
+    calendarApi(null);
+    renderApp('/calendar');
+
+    await screen.findByRole('region', { name: 'Pick a time' });
+    // A disabled button takes no focus and no Enter; the old link did both.
+    expect(await screen.findByRole('button', { name: 'Log in to confirm' })).toBeDisabled();
+    expect(screen.queryByRole('link', { name: 'Log in to confirm' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Your choice' })).toBeNull();
+    expect(screen.queryByText(/The button below works/)).toBeNull();
+
+    await pickFirstSlot();
+    const bar = screen.getByRole('region', { name: 'Your choice' });
+    expect(within(bar).getByRole('link', { name: 'Log in to confirm' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Log in to confirm' })).toBeNull();
+  });
+
   it('W11b. logged in: books the chosen time with that doctor and shows the ticket', async () => {
     const api = calendarApi(DEMO);
     renderApp('/calendar');
@@ -189,7 +206,8 @@ describe('Book page states and keyboard (55+ redesign, phase 2)', () => {
     await pickFirstSlot();
     expect(screen.getByRole('link', { name: 'Log in to confirm' })).not.toHaveAttribute('aria-disabled', 'true');
     await userEvent.click(screen.getByRole('button', { name: /Later/ }));
-    expect(await screen.findByText(/Choose a time to continue/)).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Log in to confirm' })).toBeDisabled();
+    expect(screen.queryByRole('region', { name: 'Your choice' })).toBeNull();
     expect(screen.getByRole('button', { name: /Earlier/ })).toBeEnabled();
   });
 });

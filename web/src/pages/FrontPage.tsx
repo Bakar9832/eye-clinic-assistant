@@ -298,7 +298,7 @@ function About() {
           About this project
         </h2>
         <p className="text-ink-muted">
-          Built by Muhammad Abu Bakar, a backend engineer, as a demonstration of an AI assistant that takes real actions safely. It is not a medical product
+          Built by Muhammad Abu Bakar, a full-stack engineer, as a demonstration of an AI assistant that takes real actions safely. It is not a medical product
           and is not used by a real clinic. Every patient, doctor and appointment here is made up.
         </p>
         <ul className="flex flex-wrap gap-x-6 gap-y-2">

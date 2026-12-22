@@ -303,7 +303,7 @@ function SidePanel() {
       )}
       <section className="space-y-1.5 rounded-xl border border-accent-line bg-accent-soft p-5">
         <h2 className="text-sm text-ink">Good to know</h2>
-        <p className="text-ink-muted">The assistant books and explains; your doctor decides. It can't give medical advice, but it can pass your question to the clinic.</p>
+        <p className="text-ink-muted">The assistant books; your doctor decides. It can't give medical advice, but it can pass your question to the clinic.</p>
       </section>
     </div>
   );

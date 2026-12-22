@@ -15,7 +15,7 @@ const linkClass = 'text-sm text-accent underline-offset-2 hover:underline';
 
 /**
  * Log in with email + password. Creating an account and resetting a password share one
- * flow: email â†’ a 6-digit code is emailed â†’ the code and a new password â†’ logged in.
+ * flow: email → a 6-digit code is emailed → the code and a new password → logged in.
  */
 export function LoginPage() {
   const { refreshMe } = useApp();

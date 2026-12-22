@@ -253,14 +253,14 @@ test.describe('care plans', () => {
     await page.getByRole('button', { name: 'Preview and send' }).click();
     await expect(page.getByText('This is exactly what the patient will see.')).toBeVisible();
     await page.getByRole('button', { name: 'Send to patient' }).click();
-    await expect(visit.getByText('Sent', { exact: true })).toBeVisible();
+    await expect(visit.getByText('Care plan sent', { exact: true })).toBeVisible();
 
     // The front desk copies the private link from the patient page and sees "Sent".
     const desk = await (await browser.newContext()).newPage();
     await staffLogIn(desk, 'reception@clinic.example');
     await desk.getByRole('link', { name, exact: true }).first().click();
     const planRow = desk.getByRole('row').filter({ has: desk.getByRole('button', { name: 'Copy link' }) }).first();
-    await expect(planRow.getByText('Sent', { exact: true })).toBeVisible();
+    await expect(planRow.getByText('Care plan sent', { exact: true })).toBeVisible();
     const [linkResponse] = await Promise.all([
       desk.waitForResponse((r) => r.url().endsWith('/care-plan/link') && r.request().method() === 'POST'),
       planRow.getByRole('button', { name: 'Copy link' }).click(),
@@ -281,6 +281,6 @@ test.describe('care plans', () => {
 
     // Back at the desk: "Opened".
     await desk.reload();
-    await expect(desk.getByRole('row').filter({ hasText: 'Opened' }).first()).toBeVisible();
+    await expect(desk.getByRole('row').filter({ hasText: 'Care plan opened' }).first()).toBeVisible();
   });
 });
