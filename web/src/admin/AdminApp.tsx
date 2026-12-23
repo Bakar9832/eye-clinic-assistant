@@ -3,6 +3,7 @@ import { NavLink, Navigate, Outlet, Route, Routes, useNavigate } from 'react-rou
 import { api } from '../api/client';
 import { useApp } from '../app-context';
 import { LogoMark } from '../components/LogoMark';
+import { NotFoundPage } from '../pages/NotFoundPage';
 import { AdminLoginPage } from './AdminLoginPage';
 import { AuditPage } from './AuditPage';
 import { GlassesPage } from './GlassesPage';
@@ -48,6 +49,7 @@ export function AdminApp() {
         <Route path="patients" element={<Only needs={['patient.search']}><PatientsPage /></Only>} />
         <Route path="patients/:id" element={<Only needs={['patient.view_profile']}><PatientPage /></Only>} />
       </Route>
+      <Route path="*" element={<NotFoundPage />} />
     </Routes>
   );
 }
@@ -74,7 +76,7 @@ function AdminLayout() {
   return (
     <div className="min-h-screen bg-page">
       <header className="border-b border-line bg-white">
-        <div className="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4">
+        <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-4">
           <LogoMark />
           <span className="font-semibold tracking-tight whitespace-nowrap text-ink">{clinic?.name ?? 'Clinic'}</span>
           <span className="rounded-full border border-accent-line bg-accent-soft px-2.5 py-0.5 text-xs font-medium text-accent">Staff</span>
@@ -87,7 +89,7 @@ function AdminLayout() {
             </button>
           </span>
         </div>
-        <nav className="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-3 pb-2">
+        <nav className="mx-auto flex max-w-7xl gap-1 overflow-x-auto px-3 pb-2">
           {SECTIONS.filter((s) => allowed(staff, ...s.needs)).map((s) => (
             <NavLink
               key={s.to}
@@ -102,7 +104,7 @@ function AdminLayout() {
           ))}
         </nav>
       </header>
-      <main className="mx-auto max-w-6xl px-4 py-8">
+      <main className="mx-auto max-w-7xl px-4 py-8">
         <Outlet />
       </main>
     </div>

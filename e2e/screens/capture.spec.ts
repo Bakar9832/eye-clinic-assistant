@@ -110,7 +110,7 @@ test('doctor: the schedule and the care plan editor; patient: the private link',
   await page.getByRole('button', { name: 'Preview and send' }).click();
   await shot(page, 'care-plan-preview');
   await page.getByRole('button', { name: 'Send to patient' }).click();
-  await expect(page.getByRole('listitem').filter({ hasText: name }).getByText('Sent', { exact: true })).toBeVisible();
+  await expect(page.getByRole('listitem').filter({ hasText: name }).getByText('Care plan sent', { exact: true })).toBeVisible();
 
   const schedule = (await (await page.request.get(`/staff/schedule?day=${today}`)).json()) as { appointments: { id: string; patient: { fullName: string } }[] };
   const visit = schedule.appointments.find((a) => a.patient.fullName === name)!;
@@ -124,4 +124,44 @@ test('doctor: the schedule and the care plan editor; patient: the private link',
   await phone.getByRole('button', { name: 'Show my care plan' }).click();
   await expect(phone.getByRole('article', { name: 'Care plan' })).toBeVisible();
   await shot(phone, 'plan-link');
+});
+
+test('try it yourself', async ({ page }) => {
+  await page.goto('/try');
+  await page.getByRole('button', { name: 'Dry eye care' }).click();
+  const full = async (name: string) => {
+    for (const size of SIZES) {
+      await page.setViewportSize(size);
+      await page.waitForTimeout(300);
+      await page.screenshot({ path: path.join(OUT, `${name}-${size.width}.png`), fullPage: true });
+    }
+  };
+  await full('try-writing');
+  await page.getByRole('button', { name: 'Preview and send' }).click();
+  await page.getByRole('button', { name: 'Send to patient' }).click();
+  await full('try-sent');
+  await page.getByRole('button', { name: 'Open your care plan' }).click();
+  await full('try-dob');
+  await page.getByLabel('Date of birth', { exact: true }).fill('1988-03-14');
+  await page.getByRole('button', { name: 'Show my care plan' }).click();
+  await full('try-opened');
+});
+
+test('booking, the empty schedule and an unknown address', async ({ page }) => {
+  await page.goto('/nope');
+  await shot(page, 'not-found');
+  await page.goto('/calendar');
+  const times = page.getByRole('region', { name: 'Pick a time' }).getByRole('button', { name: /\d:\d\d (AM|PM)/ });
+  await expect(times.first()).toBeVisible();
+  await shot(page, 'book');
+  await times.first().click();
+  await shot(page, 'book-chosen');
+
+  await staffLogIn(page, 'reception@clinic.example');
+  await shot(page, 'schedule-desk');
+  await page.getByRole('button', { name: 'Move', exact: true }).first().click();
+  await shot(page, 'schedule-desk-form');
+  await page.getByLabel('Day', { exact: true }).fill('2020-01-05');
+  await expect(page.getByText('No appointments on this day.')).toBeVisible();
+  await shot(page, 'schedule-empty');
 });

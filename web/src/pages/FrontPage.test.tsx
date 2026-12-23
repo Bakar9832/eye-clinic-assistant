@@ -1,8 +1,9 @@
 import { readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { DateTime } from 'luxon';
 import { screen, within } from '@testing-library/react';
 import { mockApi, renderApp } from '../test/render';
-import { EVAL_CASES, LINKS } from './front/samples';
+import { EVAL_CASES, LINKS, sampleVisit } from './front/samples';
 
 /** An API that never answers: a free-tier server still waking up. */
 const asleep = () => new Promise<never>(() => {});
@@ -20,10 +21,22 @@ describe('the front page', () => {
     expect(screen.getByRole('region', { name: 'Booking ticket' })).toHaveTextContent('10:30 AM');
   });
 
-  it('FP2. the two calls to action: the assistant, and the demo video in a new tab', () => {
+  it('FP1b. the sample visit is always a recent Tuesday morning, whatever day it is', () => {
+    for (let i = 0; i < 14; i++) {
+      const now = DateTime.fromISO('2027-01-01T20:00:00Z').plus({ days: i });
+      const visit = sampleVisit(now);
+      expect(visit.toFormat('cccc HH:mm')).toBe('Tuesday 10:30');
+      expect(now.diff(visit, 'days').days).toBeGreaterThan(5);
+      expect(now.diff(visit, 'days').days).toBeLessThan(14);
+    }
+  });
+
+  it('FP2. the calls to action: try it yourself first, then the assistant, and the demo video in a new tab', () => {
     mockApi({});
     renderApp('/');
     const hero = screen.getByRole('region', { name: /front desk that remembers/ });
+    expect(within(hero).getAllByRole('link').slice(0, 3).map((a) => a.getAttribute('href'))).toEqual(['/try', '/assistant', LINKS.video]);
+    expect(within(hero).getByRole('link', { name: /Try it yourself/ })).toHaveClass('btn-primary');
     expect(within(hero).getByRole('link', { name: /Try the assistant/ })).toHaveAttribute('href', '/assistant');
     const video = within(hero).getByRole('link', { name: /Watch the demo/ });
     expect(video).toHaveAttribute('href', LINKS.video);

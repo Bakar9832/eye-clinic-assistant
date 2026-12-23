@@ -29,8 +29,11 @@ export type Card =
   | { type: 'booking_offer'; typeCode: string; typeName: string; start: string; doctorId: string | null; doctor: string | null }
   // Added by the chat (not a tool) when a conversation stalls: a button to ask for a call back.
   | { type: 'callback_offer'; loggedIn: boolean }
-  // The free times check_availability found, as buttons. A tap books that time from the page.
+  // The real free times a tool found, as buttons. For a patient a tap books that time from the
+  // page; for a guest it opens the booking page with that time chosen (nothing is booked).
   | { type: 'slot_choices'; typeCode: string; typeName: string; slots: { start: string; doctorId: string | null; doctor: string | null }[] }
+  // The tool needs a login: Log in and Sign up buttons.
+  | { type: 'login_prompt' }
   // The doctor's care plan, in full, for the patient to read. The model gets only that it exists.
   // Saved in the chat history with plan: null (see storedCards), so the page then links to Results.
   | { type: 'care_plan'; plan: PatientCarePlan | null };
@@ -42,6 +45,12 @@ export type Card =
  */
 export function storedCards(cards: Card[]): Card[] {
   return cards.map((c) => (c.type === 'care_plan' ? { type: 'care_plan', plan: null } : c));
+}
+
+/** One login box per reply, however many tools asked for a login. */
+export function withoutRepeatedLogin(cards: Card[]): Card[] {
+  const first = cards.findIndex((c) => c.type === 'login_prompt');
+  return cards.filter((c, i) => c.type !== 'login_prompt' || i === first);
 }
 
 /** What a tool returns: `data` goes to the model, `cards` go to the page. */
@@ -146,7 +155,7 @@ export const TOOL_DESCRIPTIONS: Record<ToolName, string> = {
     'Free start times for an appointment type, by clinic day. Times are clinic time (with the viewer\'s time if different). No login needed.',
   propose_booking:
     'For a QUESTION about one exact time ("Can I book 2pm?", "Is 2pm free?"). Checks that time without booking it. ' +
-    'If it is free, the page shows the patient a Confirm button; if not, it returns the closest free times. Never books.',
+    'If it is free, the page shows a button for it; if not, it returns the closest free times, also shown as buttons. Never books.',
   book:
     'Book an appointment for the logged-in patient. Checks the time itself and refuses, with the reason, if it is ' +
     'not free, so there is no need to call check_availability first. Returns the ticket.',
@@ -236,7 +245,11 @@ export class ClinicToolsService {
     try {
       return await this.run(name, parsed.data as never, who);
     } catch (error) {
-      if (error instanceof ToolError) return { isError: true, data: { error: error.code, message: error.message } };
+      if (error instanceof ToolError) {
+        // The page gets the way to log in from here, not from the model.
+        const cards: Card[] = error.code === 'LOGIN_REQUIRED' ? [{ type: 'login_prompt' }] : [];
+        return { isError: true, data: { error: error.code, message: error.message }, ...(cards.length ? { cards } : {}) };
+      }
       if (error instanceof SchedulingError) {
         const suggestCallback = await this.failedTwice(name, error.code, who);
         return { isError: true, data: { error: error.code, reasons: error.reasons, ...(suggestCallback ? { suggest_callback: true } : {}) } };
@@ -316,7 +329,7 @@ export class ClinicToolsService {
     const doctorId = args.doctor ? await this.doctorId(args.doctor) : undefined;
 
     const days = [];
-    const choices: { start: string; doctorId: string | null; doctor: string | null }[] = [];
+    const choices: SlotChoice[] = [];
     for (let day = from; day <= to; day = day.plus({ days: 1 })) {
       const { slots, names } = await this.availability.getSlots({
         typeCode: args.type!,
@@ -339,19 +352,11 @@ export class ClinicToolsService {
         slots: shown.map((s) => ({ ...this.times(s.start, timezone, who.viewerTimezone), doctor: examDoctor(s, names)?.displayName ?? null })),
         more: matching.length - shown.length,
       });
-      for (const s of shown) {
-        const doctor = examDoctor(s, names);
-        choices.push({ start: s.start.toISOString(), doctorId: doctor?.id ?? null, doctor: doctor?.displayName ?? null });
-      }
+      choices.push(...shown.map((s) => slotChoice(s, names)));
     }
-    // Logged-in patients get the times as buttons (built here from the real free times, not
-    // by the model). Guests can't book, so they get none.
-    const type = who.patientId ? await this.prisma.appointmentType.findUnique({ where: { code: args.type! } }) : null;
-    const cards: Card[] =
-      type && choices.length > 0
-        ? [{ type: 'slot_choices', typeCode: type.code, typeName: type.name, slots: choices.slice(0, MAX_SLOT_BUTTONS) }]
-        : [];
-    return { data: { clinic_timezone: timezone, viewer_timezone: who.viewerTimezone, days }, cards };
+    // The times as buttons, for guests too: built here from the real free times, not by the model.
+    const type = await this.prisma.appointmentType.findUnique({ where: { code: args.type! } });
+    return { data: { clinic_timezone: timezone, viewer_timezone: who.viewerTimezone, days }, cards: type ? slotChoices(type, choices) : [] };
   }
 
   /**
@@ -368,21 +373,26 @@ export class ClinicToolsService {
 
     const slot = slots.find((s) => s.start.getTime() === start.getTime());
     if (!slot) {
+      const closest = closestTo(args.time!, slots, clinicTime);
       return {
         data: {
           status: 'NOT_FREE',
-          closest_free: closestTo(args.time!, slots, clinicTime).map((s) => ({
+          closest_free: closest.map((s) => ({
             ...this.times(s.start, timezone, who.viewerTimezone),
             doctor: examDoctor(s, names)?.displayName ?? null,
           })),
         },
+        cards: slotChoices(type, closest.map((s) => slotChoice(s, names))),
       };
     }
 
     const doctor = examDoctor(slot, names);
     const free = { status: 'FREE', type: type.name, ...this.times(start, timezone, who.viewerTimezone), doctor: doctor?.displayName ?? null };
     if (!who.patientId) {
-      return { data: { ...free, instruction: 'Say the time is free. To book it, the visitor first logs in on the page.' } };
+      return {
+        data: { ...free, instruction: 'Say the time is free. The page shows it as a button that opens the booking page, where the visitor logs in and confirms.' },
+        cards: slotChoices(type, [slotChoice(slot, names)]),
+      };
     }
     return {
       data: {
@@ -665,6 +675,19 @@ function dobRequired(): ToolResult {
     },
     cards: [{ type: 'dob_prompt' }],
   };
+}
+
+type SlotChoice = Extract<Card, { type: 'slot_choices' }>['slots'][number];
+
+function slotChoice(slot: Parameters<typeof examDoctor>[0], names: Parameters<typeof examDoctor>[1]): SlotChoice {
+  const doctor = examDoctor(slot, names);
+  return { start: slot.start.toISOString(), doctorId: doctor?.id ?? null, doctor: doctor?.displayName ?? null };
+}
+
+/** The buttons for these free times; no card when there are none. */
+function slotChoices(type: { code: string; name: string }, slots: SlotChoice[]): Card[] {
+  if (slots.length === 0) return [];
+  return [{ type: 'slot_choices', typeCode: type.code, typeName: type.name, slots: slots.slice(0, MAX_SLOT_BUTTONS) }];
 }
 
 /** The doctor who does a free slot's exam step, if it has one. */

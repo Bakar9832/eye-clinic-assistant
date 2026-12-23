@@ -57,6 +57,29 @@ for (const [size, viewport] of Object.entries(sizes)) {
       expect(report.small, 'text under 18 px').toEqual([]);
     });
 
+    test(`E20. nothing sticks to the screen until a time is chosen; then one compact bar that never covers the last times (${size})`, async ({ page }) => {
+      await page.goto('/calendar');
+      const times = page.getByRole('region', { name: 'Pick a time' }).getByRole('button', { name: /\d:\d\d (AM|PM)/ });
+      await expect(times.first()).toBeVisible();
+      const bar = page.getByRole('region', { name: 'Your choice' });
+      await expect(bar).toHaveCount(0);
+      await expect(page.locator('main').getByRole('button', { name: 'Log in to confirm' })).toBeDisabled();
+
+      await times.first().click();
+      await expect(bar).toBeInViewport();
+      const box = (await bar.boundingBox())!;
+      expect(box.height, 'one compact row').toBeLessThan(90);
+      const main = (await page.locator('main').boundingBox())!;
+      expect(Math.abs(box.y + box.height - (main.y + main.height)), 'no gap under the bar').toBeLessThan(2);
+      const link = (await bar.getByRole('link', { name: 'Log in to confirm' }).boundingBox())!;
+      expect(box.y + box.height - (link.y + link.height), 'no empty space inside the bar').toBeLessThan(16);
+
+      // Scrolled to the end, the last time is above the bar.
+      await page.locator('main').evaluate((el) => el.scrollTo({ top: el.scrollHeight, behavior: 'instant' }));
+      const last = (await times.last().boundingBox())!;
+      expect(last.y + last.height).toBeLessThanOrEqual((await bar.boundingBox())!.y);
+    });
+
     test(`E16. the selected time shows a check and aria-pressed; Tab order follows the screen (${size})`, async ({ page }) => {
       await openWithTimeChosen(page);
       const chosen = page.getByRole('region', { name: 'Pick a time' }).getByRole('button', { pressed: true });

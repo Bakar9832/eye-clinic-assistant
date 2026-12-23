@@ -341,6 +341,9 @@ model Appointment {
   /// Set when it was booked in a chat where urgent symptoms were mentioned: staff should
   /// look at it ("Attention needed"). Urgency never changes the slot or the queue.
   attentionReason   String?              @map("attention_reason")
+  /// Set only by `npm run demo-day` on the visits it made: how it finds them again, and
+  /// (being unique) why running it twice can't make them twice. Null for every real visit.
+  demoKey           String?              @unique @map("demo_key")
   allocations       ResourceAllocation[]
   outcome           Outcome?
   carePlan          CarePlan?
@@ -555,6 +558,8 @@ model HandoffRequest {
   preferredTime  String?       @map("preferred_time")
   status         HandoffStatus @default(OPEN)
   createdAt      DateTime      @map("created_at") @db.Timestamptz(3)
+  /// As on Appointment: only for the call-backs `npm run demo-day` made.
+  demoKey        String?       @unique @map("demo_key")
 
   @@index([status, createdAt])
   @@map("handoff_requests")

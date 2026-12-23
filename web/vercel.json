@@ -3,6 +3,9 @@
   "framework": "vite",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
+  "headers": [
+    { "source": "/plan", "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }] }
+  ],
   "rewrites": [
     { "source": "/auth/:path*", "destination": "https://eye-clinic-api-3frf.onrender.com/auth/:path*" },
     { "source": "/me/:path*", "destination": "https://eye-clinic-api-3frf.onrender.com/me/:path*" },

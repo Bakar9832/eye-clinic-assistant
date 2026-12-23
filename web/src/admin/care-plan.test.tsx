@@ -72,9 +72,16 @@ describe('CPE1. who gets "Add care plan"', () => {
   it('the front desk sees only the status of a sent plan on the schedule', async () => {
     staffApi(RECEPTION, onSchedule(visit({ examinedByMe: false, carePlan: 'OPENED' })));
     renderApp('/admin');
-    expect(await screen.findByText('Opened')).toBeInTheDocument();
+    expect(await screen.findByText('Care plan opened')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /care plan/i })).toBeNull();
   });
+});
+
+it('SCH1. a day without visits shows only its message, not an empty card', async () => {
+  staffApi(RECEPTION);
+  renderApp('/admin');
+  expect(await screen.findByText('No appointments on this day.')).toBeInTheDocument();
+  expect(within(screen.getByRole('main')).queryByRole('list')).toBeNull();
 });
 
 describe('CPE2. writing and sending a plan', () => {
@@ -124,6 +131,41 @@ describe('CPE2. writing and sending a plan', () => {
     });
     const order = api.calls.filter((c) => c.path.startsWith('/staff/appointments/a1/care-plan') && c.method !== 'GET').map((c) => c.method);
     expect(order).toEqual(['PUT', 'POST']);
+  });
+
+  it('a quick start only adds what is missing: edited directions and the order stay', async () => {
+    staffApi(DOCTOR, { ...onSchedule(visit()), 'GET /staff/appointments/a1/care-plan': { body: { hasOutcome: true, plan: null, editableUntil: null, editable: true } } });
+    renderApp('/admin');
+    await userEvent.click(await screen.findByRole('button', { name: 'Add care plan' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Add Warm compress eye mask' }));
+    fireEvent.change(screen.getByLabelText('Directions for Warm compress eye mask'), { target: { value: 'My own words.' } });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Dry eye care' }));
+    await userEvent.click(screen.getByRole('button', { name: 'New contact lenses' }));
+
+    expect(screen.getByLabelText('Directions for Warm compress eye mask')).toHaveValue('My own words.');
+    const names = within(screen.getByRole('list', { name: 'Plan items' })).getAllByRole('listitem').map((li) => li.querySelector('span')?.textContent);
+    expect(names).toEqual([
+      '1. Warm compress eye mask',
+      '2. Lubricating eye drops, preservative-free',
+      '3. Lubricating eye gel, for night',
+      '4. Eyelid cleansing wipes',
+      '5. Contact lens case',
+    ]);
+  });
+
+  it('a quick start stops at 8 items and names what did not fit', async () => {
+    const extra = Array.from({ length: 6 }, (_, i) => ({ position: i + 1, itemCode: `X${i}`, name: `Item ${i}`, directions: 'As agreed.' }));
+    staffApi(DOCTOR, {
+      ...onSchedule(visit({ carePlan: 'DRAFT' })),
+      'GET /staff/appointments/a1/care-plan': { body: { hasOutcome: true, plan: { ...SENT, status: 'DRAFT', firstSentAt: null, sentAt: null, firstOpenedAt: null, items: extra }, editableUntil: null, editable: true } },
+    });
+    renderApp('/admin');
+    await userEvent.click(await screen.findByRole('button', { name: 'Continue care plan' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Dry eye care' }));
+
+    expect(within(screen.getByRole('list', { name: 'Plan items' })).getAllByRole('listitem')).toHaveLength(8);
+    expect(screen.getByRole('status')).toHaveTextContent('Not added, the plan is full: Warm compress eye mask, Eyelid cleansing wipes.');
   });
 
   it('search finds items on the list; an added item can\'t be added twice; "Save draft" only saves', async () => {
@@ -210,8 +252,8 @@ describe('CPE4. the front desk on the patient page', () => {
     });
     renderApp('/admin/patients/p1');
     await screen.findByText('EC-ABC234');
-    expect(within(row('EC-ABC234')).getByText('Opened')).toBeInTheDocument();
-    expect(within(row('EC-DEF567')).getByText('Sent')).toBeInTheDocument();
+    expect(within(row('EC-ABC234')).getByText('Care plan opened')).toBeInTheDocument();
+    expect(within(row('EC-DEF567')).getByText('Care plan sent')).toBeInTheDocument();
     expect(within(row('EC-GHJ789')).queryByRole('button', { name: 'Copy link' })).toBeNull();
 
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
@@ -237,7 +279,7 @@ describe('CPE4. the front desk on the patient page', () => {
     staffApi(ADMIN, { 'GET /staff/patients/p1': { body: PROFILE } });
     const { unmount } = renderApp('/admin/patients/p1');
     await screen.findByText('EC-ABC234');
-    expect(within(row('EC-ABC234')).getByText('Opened')).toBeInTheDocument();
+    expect(within(row('EC-ABC234')).getByText('Care plan opened')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Copy link' })).toBeNull();
     unmount();
 

@@ -1,9 +1,10 @@
 import { useMutation } from '@tanstack/react-query';
-import { useState, type FormEvent, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { useLocation } from 'react-router';
 import { api, ApiError, errorText } from '../api/client';
 import type { PatientCarePlan } from '../api/types';
 import { useApp } from '../app-context';
+import { CarePlanDobForm, DOB_MISMATCH } from '../components/CarePlanDobForm';
 import { CarePlanView } from '../components/CarePlanView';
 
 /**
@@ -15,9 +16,8 @@ export function CarePlanLinkPage() {
   const { hash } = useLocation();
   const { clinic } = useApp();
   const token = hash.replace(/^#/, '');
-  const [dob, setDob] = useState('');
   const open = useMutation({
-    mutationFn: () => api<PatientCarePlan>('/care-plan/open', { method: 'POST', body: { token, dateOfBirth: dob } }),
+    mutationFn: (dateOfBirth: string) => api<PatientCarePlan>('/care-plan/open', { method: 'POST', body: { token, dateOfBirth } }),
   });
 
   const code = open.error instanceof ApiError ? open.error.code : null;
@@ -51,40 +51,18 @@ export function CarePlanLinkPage() {
     );
   } else {
     body = (
-      <form
-        onSubmit={(e: FormEvent) => {
-          e.preventDefault();
-          open.mutate();
-        }}
-        aria-label="Confirm your date of birth"
-        className="card space-y-4 p-5"
-      >
-        <div>
-          <h2 className="text-xl">Your care plan</h2>
-          <p className="mt-1 text-ink-muted">To keep it private, please confirm your date of birth.</p>
-        </div>
-        <input
-          type="date"
-          aria-label="Date of birth"
-          required
-          value={dob}
-          onChange={(e) => setDob(e.target.value)}
-          className="block w-full rounded-lg border border-line bg-white px-3 py-3 text-lg tabular-nums"
-        />
-        <button disabled={!dob || open.isPending} className="btn-primary w-full px-4 py-3 text-lg">
-          {open.isPending ? 'Checking…' : 'Show my care plan'}
-        </button>
-        {open.error && (
-          <p role="alert" className="text-danger">
-            {code === 'DOB_MISMATCH' ? "That date of birth doesn't match our records. Please try again." : errorText(open.error)}
-          </p>
-        )}
-      </form>
+      <CarePlanDobForm
+        onSubmit={(dateOfBirth) => open.mutate(dateOfBirth)}
+        checking={open.isPending}
+        error={open.error && (code === 'DOB_MISMATCH' ? DOB_MISMATCH : errorText(open.error))}
+      />
     );
   }
 
   return (
     <main className="mx-auto max-w-xl space-y-4 px-4 py-6 sm:py-10">
+      {/* A private page: not for search results. vercel.json sends the same as a header. */}
+      <meta name="robots" content="noindex" />
       {/* The plan names the clinic itself; before that, this says whose link it is. */}
       {!open.data && <p className="text-ink-muted">{clinic?.name ?? 'Eye clinic'}</p>}
       {body}

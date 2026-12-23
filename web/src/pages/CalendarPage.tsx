@@ -94,6 +94,8 @@ export function CalendarPage() {
   const soonest = withTimes[0]?.slots[0] ?? null;
   const loadingWeek = days.length === 0 || days.some((d) => d.status === 'loading');
   const failedDays = days.filter((d) => d.status === 'error');
+  // A link (from the chat, or back from login) to a time someone has taken since.
+  const gone = Boolean(params.get('start')) && !chosen && !loadingWeek && failedDays.length === 0;
   const emptyWeek = days.length > 0 && days.every((d) => d.status === 'ready' && d.slots.length === 0);
   const retryFailed = () => availability.forEach((q) => q.isError && void q.refetch());
   /** Earlier/Later: a new week starts with no day or time chosen (its first free day is picked). */
@@ -129,7 +131,7 @@ export function CalendarPage() {
   const needsDetails = Boolean(me && !me.profileComplete);
 
   return (
-    <div className="space-y-8 pb-4 text-[1.125rem]">
+    <div className="space-y-8 text-[1.125rem]">
       <header className="space-y-1">
         <h1 className="text-3xl">Book an appointment</h1>
         <p className="text-ink-muted">Pick a visit, a day and a time.</p>
@@ -188,6 +190,11 @@ export function CalendarPage() {
       </Step>
 
       <Step id="step-time" number={3} title="Pick a time">
+        {gone && (
+          <p role="status" className="rounded-lg border border-line bg-surface p-4">
+            That time is no longer free. Please pick another.
+          </p>
+        )}
         {selectedDay ? (
           <>
             <p className="text-ink-muted">{selectedDay.fullName}. Times are in clinic time.</p>
@@ -203,35 +210,42 @@ export function CalendarPage() {
       {chosen && type && <PrepNote text={type.prepInstructions} />}
       {chosen && needsDetails && <ProfileForm />}
 
-      {/* -bottom-6 + extra bottom padding: covers the page area's own padding, so nothing shows beneath the bar. */}
-      <div className="sticky -bottom-6 z-10 flex flex-wrap items-center justify-between gap-4 rounded-t-lg border-2 border-b-0 border-accent bg-white px-5 pt-4 pb-10">
-        <p aria-live="polite" className="min-w-0">
-          {chosen && type ? (
-            <>
-              <span className="font-semibold">{type.name}</span>, <TimeText iso={chosen.start} />
-              {chosen.doctor && `, with ${chosen.doctor.displayName}`}
-            </>
-          ) : (
-            <span className="text-ink-muted">Choose a time to continue. The button below works once you have.</span>
+      {chosen && type ? (
+        // Sticks to the bottom of the page area. -bottom-6 and -mb-6 cancel that area's own
+        // padding, so the bar sits on its edge with nothing showing beneath it. It is last
+        // on the page, so scrolled to the end it covers no times.
+        <section aria-label="Your choice" className="sticky -bottom-6 z-10 -mb-6 space-y-2 rounded-t-lg border-2 border-b-0 border-accent bg-white px-3 py-2 sm:px-5">
+          <div className="flex items-center justify-between gap-3">
+            <p aria-live="polite" className="min-w-0 leading-snug">
+              <span className="font-semibold max-sm:hidden">{type.name}, </span>
+              <TimeText iso={chosen.start} />
+              {/* On a phone the chosen time's own button already shows the doctor. */}
+              {chosen.doctor && <span className="max-sm:sr-only">, with {chosen.doctor.displayName}</span>}
+            </p>
+            {me === null ? (
+              <Link to={loginTo} className={`${primary} inline-flex shrink-0 items-center max-sm:px-4`}>
+                Log in to confirm
+              </Link>
+            ) : needsDetails ? (
+              <span className="text-ink-muted">Add your details above to confirm.</span>
+            ) : (
+              <button type="button" onClick={() => book.mutate(chosen)} disabled={book.isPending || me === undefined} className={`${primary} shrink-0 max-sm:px-4`}>
+                Confirm booking
+              </button>
+            )}
+          </div>
+          {book.error && (
+            <p role="alert" className="text-red-800">
+              {errorText(book.error)}
+            </p>
           )}
-        </p>
-        {me === null ? (
-          <Link to={loginTo} aria-disabled={!chosen} className={`${primary} inline-flex w-full items-center justify-center sm:w-auto ${chosen ? '' : 'pointer-events-none bg-slate-100 text-ink-muted'}`}>
-            Log in to confirm
-          </Link>
-        ) : needsDetails ? (
-          <span className="text-ink-muted">Add your details above to confirm.</span>
-        ) : (
-          <button type="button" onClick={() => chosen && book.mutate(chosen)} disabled={!chosen || book.isPending || me === undefined} className={`${primary} w-full sm:w-auto`}>
-            Confirm booking
-          </button>
-        )}
-        {book.error && (
-          <p role="alert" className="w-full text-red-800">
-            {errorText(book.error)}
-          </p>
-        )}
-      </div>
+        </section>
+      ) : (
+        // Nothing chosen yet: a real disabled button (no focus, no Enter) where the page ends.
+        <button type="button" disabled className={`${primary} w-full sm:w-auto`}>
+          {me === null ? 'Log in to confirm' : 'Confirm booking'}
+        </button>
+      )}
     </div>
   );
 }

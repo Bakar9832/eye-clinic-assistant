@@ -14,6 +14,8 @@ const CARD_TEXT: Record<string, string> = {
   doctor_note: "[The page showed the doctor's note to the patient in a card.]",
   dob_prompt: '[The page showed a secure date-of-birth box.]',
   ticket: '[The page showed a booking ticket.]',
+  slot_choices: '[The page showed the free times as buttons.]',
+  login_prompt: '[The page showed Log in and Sign up buttons.]',
   // Described, never included: the grader judges the assistant's words, not the doctor's plan.
   care_plan: "[The page showed the doctor's care plan (items and directions) to the patient in a card.]",
 };

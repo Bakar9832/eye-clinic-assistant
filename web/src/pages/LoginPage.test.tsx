@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { DEMO, mockApi, renderApp } from '../test/render';
 
@@ -25,6 +25,12 @@ function loginApi(answers: { login?: Answer; setPassword?: Answer } = {}) {
 /** The login card (the header has its own "Log in" link). */
 const card = () => screen.getByRole('heading', { level: 1 }).parentElement!;
 
+/** Types a chat message once the box is ready (it is disabled until the login check answers). */
+async function say(text: string) {
+  await waitFor(() => expect(screen.getByLabelText('Message')).toBeEnabled());
+  await userEvent.type(screen.getByLabelText('Message'), `${text}{Enter}`);
+}
+
 describe('logging in', () => {
   it('W5. email and password, then logged in', async () => {
     const api = loginApi();
@@ -36,6 +42,64 @@ describe('logging in', () => {
 
     expect(await screen.findByRole('button', { name: 'Log out' })).toBeInTheDocument();
     expect(api.calls.find((c) => c.path === '/auth/login')?.body).toEqual({ email: 'demo.patient@example.com', password: 'my-password-1' });
+  });
+
+  describe('W5d. a guest who logs in from the chat', () => {
+    const start = '2030-01-07T05:00:00.000Z';
+    const slots = { type: 'slot_choices', typeCode: 'FOLLOW_UP', typeName: 'Follow-up visit', slots: [{ start, doctorId: 'doc-ayesha', doctor: 'Dr Ayesha' }] };
+
+    /** Chats as a guest, then logs in through the link the test picks. */
+    async function chatThenLogIn(claim: Answer, openLogin: () => HTMLElement) {
+      const api = loginApi();
+      api.routes['POST /chat'] = { body: { conversationId: 'g1', reply: 'Two times are free.', cards: [slots, { type: 'login_prompt' }] } };
+      api.routes['POST /chat/g1/claim'] = claim;
+      renderApp('/assistant');
+      await say('When is Dr Ayesha free?');
+      await screen.findByText('Two times are free.');
+      await userEvent.click(openLogin());
+      await userEvent.type(screen.getByLabelText('Email'), 'demo.patient@example.com');
+      await userEvent.type(screen.getByLabelText('Password'), 'my-password-1');
+      await userEvent.click(within(card()).getByRole('button', { name: 'Log in' }));
+      return api;
+    }
+    const inCard = () => within(screen.getByRole('region', { name: 'Log in to continue' })).getByRole('link', { name: 'Log in' });
+    const inHeader = () => within(screen.getByRole('banner')).getByRole('link', { name: 'Log in' });
+    const history = {
+      body: [
+        { role: 'user', text: 'When is Dr Ayesha free?', cards: [], at: start },
+        { role: 'assistant', text: 'Two times are free.', cards: [slots, { type: 'login_prompt' }], at: start },
+      ],
+    };
+
+    it.each([['the login card', inCard], ['the header', inHeader]])('carries on in the same chat, from %s', async (_name, link) => {
+      const api = await chatThenLogIn(history, link);
+      expect(await screen.findByText('When is Dr Ayesha free?')).toBeInTheDocument();
+      expect(screen.queryByRole('region', { name: 'Log in to continue' })).toBeNull();
+      // The free times now book instead of leading to a login.
+      expect(within(screen.getByRole('region', { name: 'Free times' })).getByRole('button')).toBeEnabled();
+
+      await say('The first one');
+      expect(api.calls.filter((c) => c.path === '/chat').at(-1)?.body).toMatchObject({ message: 'The first one', conversationId: 'g1' });
+      expect(api.calls.filter((c) => c.path.endsWith('/claim'))).toHaveLength(1);
+    });
+
+    it('starts a new chat if the old one may not be carried over', async () => {
+      const api = await chatThenLogIn({ status: 404, body: { error: 'NOT_FOUND', reasons: [] } }, inCard);
+      expect(await screen.findByText('How can we help?')).toBeInTheDocument();
+      await say('Hello');
+      expect(api.calls.filter((c) => c.path === '/chat').at(-1)?.body).not.toHaveProperty('conversationId');
+    });
+
+    it('a login from another page never asks for a guest chat', async () => {
+      sessionStorage.setItem('conversation:anonymous', 'g1');
+      const api = loginApi();
+      renderApp('/login');
+      await userEvent.type(screen.getByLabelText('Email'), 'demo.patient@example.com');
+      await userEvent.type(screen.getByLabelText('Password'), 'my-password-1');
+      await userEvent.click(within(card()).getByRole('button', { name: 'Log in' }));
+      await screen.findByRole('button', { name: 'Log out' });
+      expect(api.calls.some((c) => c.path.endsWith('/claim'))).toBe(false);
+    });
   });
 
   it("W5b. a wrong password shows the API's message", async () => {

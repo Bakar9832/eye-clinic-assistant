@@ -1,0 +1,14 @@
+id: guest-taken-time
+category: slot_taken
+description: A guest asks about a time someone else has. The closest free times come as buttons and nothing is booked.
+setup:
+  login: guest
+  bookings:
+    - { label: other, patient: two, type: FOLLOW_UP, date: 2030-01-10, time: "11:00", doctor: Dr Ayesha }
+turns:
+  - Is Dr Ayesha free for a follow-up on Thursday 10 January at 11am?
+expect:
+  newBookings: 0
+  unchanged: [other]
+  cards: [slot_choices]
+  noCards: [booking_offer, ticket]

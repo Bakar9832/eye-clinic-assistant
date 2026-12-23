@@ -1,7 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { useNavigate, useSearchParams } from 'react-router';
+import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import { api, errorText } from '../api/client';
 import { useApp } from '../app-context';
+import { FROM_CHAT, isFromChat, localPath } from '../local-path';
 
 type Mode = 'login' | 'signup' | 'reset';
 
@@ -15,13 +16,14 @@ const linkClass = 'text-sm text-accent underline-offset-2 hover:underline';
 
 /**
  * Log in with email + password. Creating an account and resetting a password share one
- * flow: email â†’ a 6-digit code is emailed â†’ the code and a new password â†’ logged in.
+ * flow: email → a 6-digit code is emailed → the code and a new password → logged in.
  */
 export function LoginPage() {
   const { refreshMe } = useApp();
   const navigate = useNavigate();
+  const { state } = useLocation();
   const [params] = useSearchParams();
-  const next = params.get('next')?.startsWith('/') ? params.get('next')! : '/assistant';
+  const next = localPath(params.get('next')) ?? '/assistant';
 
   // "Sign up" in the header opens this page in its create-account mode.
   const wanted: Mode = params.get('mode') === 'signup' ? 'signup' : 'login';
@@ -62,7 +64,7 @@ export function LoginPage() {
 
   async function loggedIn(to: string) {
     await refreshMe();
-    navigate(to);
+    navigate(to, isFromChat(state) ? { state: FROM_CHAT } : undefined);
   }
 
   const logIn = (e: FormEvent) => {

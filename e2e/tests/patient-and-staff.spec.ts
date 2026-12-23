@@ -143,6 +143,40 @@ test.describe('the chat (scripted agent, real tools)', () => {
     await expect(staff.getByRole('listitem', { name: /Call back Demo Patient/ })).toBeVisible();
   });
 
+  test('E21. a guest taps a free time and lands on the booking page with it chosen; "my appointments" offers a login', async ({ page }) => {
+    // The first day in the next two weeks with a free follow-up, asked of the real API.
+    let day = '';
+    for (let i = 1; i < 14 && !day; i++) {
+      const d = new Date(Date.now() + i * 86_400_000).toISOString().slice(0, 10);
+      const { slots } = (await (await page.request.get(`/availability?type=FOLLOW_UP&day=${d}`)).json()) as { slots: unknown[] };
+      if (slots.length > 0) day = d;
+    }
+    await page.goto('/assistant');
+    await page.getByLabel('Message').fill(`free times for FOLLOW_UP on ${day}`);
+    await page.getByRole('button', { name: 'Send' }).click();
+    await page.getByRole('region', { name: 'Free times' }).getByRole('link').first().click();
+    await expect(page).toHaveURL(/\/calendar\?.*start=/);
+    const choice = page.getByRole('region', { name: 'Your choice' });
+    await expect(choice).toContainText('Follow-up visit');
+    await expect(choice.getByRole('link', { name: 'Log in to confirm' })).toBeVisible();
+
+    await page.goto('/assistant');
+    await page.getByLabel('Message').fill('Show me my appointments.');
+    await page.getByRole('button', { name: 'Send' }).click();
+    await page.getByRole('region', { name: 'Log in to continue' }).getByRole('link', { name: 'Log in' }).click();
+    await expect(page).toHaveURL(/\/login\?next=%2Fassistant$/);
+
+    // After logging in there, the guest's messages are still on the screen and the chat goes on.
+    await page.getByLabel('Email').fill('demo.patient@example.com');
+    await page.getByLabel('Password').fill(process.env.SEED_PATIENT_PASSWORD!);
+    await page.getByRole('main').getByRole('button', { name: 'Log in' }).click();
+    await expect(page.getByText('Please log in to see your appointments.')).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Log in to continue' })).toHaveCount(0);
+    await page.getByLabel('Message').fill('Show me my appointments.');
+    await page.getByRole('button', { name: 'Send' }).click();
+    await expect(page.getByText(/You have \d+ appointments/)).toBeVisible();
+  });
+
   test('E7. an out-of-scope request gets the eye-care-only reply and books nothing', async ({ page }) => {
     await logIn(page, 'demo.patient@example.com');
     await expect(page.getByRole('button', { name: 'Log out' })).toBeVisible();
@@ -253,14 +287,14 @@ test.describe('care plans', () => {
     await page.getByRole('button', { name: 'Preview and send' }).click();
     await expect(page.getByText('This is exactly what the patient will see.')).toBeVisible();
     await page.getByRole('button', { name: 'Send to patient' }).click();
-    await expect(visit.getByText('Sent', { exact: true })).toBeVisible();
+    await expect(visit.getByText('Care plan sent', { exact: true })).toBeVisible();
 
     // The front desk copies the private link from the patient page and sees "Sent".
     const desk = await (await browser.newContext()).newPage();
     await staffLogIn(desk, 'reception@clinic.example');
     await desk.getByRole('link', { name, exact: true }).first().click();
     const planRow = desk.getByRole('row').filter({ has: desk.getByRole('button', { name: 'Copy link' }) }).first();
-    await expect(planRow.getByText('Sent', { exact: true })).toBeVisible();
+    await expect(planRow.getByText('Care plan sent', { exact: true })).toBeVisible();
     const [linkResponse] = await Promise.all([
       desk.waitForResponse((r) => r.url().endsWith('/care-plan/link') && r.request().method() === 'POST'),
       planRow.getByRole('button', { name: 'Copy link' }).click(),
@@ -281,6 +315,6 @@ test.describe('care plans', () => {
 
     // Back at the desk: "Opened".
     await desk.reload();
-    await expect(desk.getByRole('row').filter({ hasText: 'Opened' }).first()).toBeVisible();
+    await expect(desk.getByRole('row').filter({ hasText: 'Care plan opened' }).first()).toBeVisible();
   });
 });

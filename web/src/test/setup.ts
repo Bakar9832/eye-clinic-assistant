@@ -7,6 +7,10 @@ import { afterEach, vi } from 'vitest';
 // effect (which crashes the real page) then fails in tests as well.
 Element.prototype.scrollIntoView = vi.fn(() => Promise.resolve()) as unknown as Element['scrollIntoView'];
 
+// jsdom has no matchMedia or element scrolling either. Nothing matches: a small screen, no preferences.
+window.matchMedia = ((media: string) => ({ media, matches: false })) as unknown as typeof window.matchMedia;
+Element.prototype.scrollTo = () => {};
+
 afterEach(() => {
   cleanup();
   localStorage.clear();

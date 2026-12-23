@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
-import { ArrowUp, CalendarCheck, CalendarClock, CalendarPlus, Clock, FileText, ListChecks, type LucideIcon } from 'lucide-react';
+import { ArrowUp, CalendarCheck, CalendarClock, CalendarPlus, ClipboardList, Clock, FileText, ListChecks, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { api, ApiError, errorText, isConnectionProblem } from '../api/client';
 import type { Card, ChatReply, Ticket } from '../api/types';
 import { isChangeable } from '../api/types';
@@ -10,6 +10,7 @@ import { CardView, type Offer } from '../components/cards';
 import { Skeleton } from '../components/Skeleton';
 import { LogoMark } from '../components/LogoMark';
 import { TimeText } from '../components/TimeText';
+import { isFromChat } from '../local-path';
 import { Message } from '../components/ChatMessage';
 import { MicButton, useVoiceInput, VoiceStatus } from '../voice/VoiceInput';
 
@@ -34,6 +35,7 @@ const QUICK_ACTIONS: { label: string; message: string; icon: LucideIcon; loggedI
   { label: 'Show my appointments', message: 'Show me my appointments.', icon: CalendarCheck, loggedIn: true },
   { label: 'Move or cancel a visit', message: "I'd like to move or cancel an appointment.", icon: CalendarClock, loggedIn: true },
   { label: 'Are my results in?', message: 'Are my results in?', icon: FileText, loggedIn: true },
+  { label: 'Show my care plan', message: 'Show me my care plan.', icon: ClipboardList, loggedIn: true },
 ];
 
 const SLOW_REPLY_MS = 8_000;
@@ -43,11 +45,20 @@ export const WAKING_TEXT = 'Waking up the assistant, this can take up to a minut
 
 const GREETING =
   "Hi! I can check free times, book, move or cancel appointments, and tell you when your results are in. What can I do for you?";
+const PATIENT_GREETING =
+  "Hi! I can check free times, book, move or cancel appointments, tell you when your results are in, and show the care plan your doctor sent. What can I do for you?";
+
+const GUEST_KEY = 'conversation:anonymous';
+
+/** A guest's saved cards once they have logged in: no login box, and the call back is one click. */
+const forPatient = (cards: Card[]) =>
+  cards.filter((c) => c.type !== 'login_prompt').map((c) => (c.type === 'callback_offer' ? { ...c, loggedIn: true } : c));
 
 export function ChatPage() {
   const { me, viewerZone, agent, waitForAgent } = useApp();
   // Each visitor (or patient) has their own conversation in this browser tab.
-  const storageKey = `conversation:${me?.email ?? 'anonymous'}`;
+  const storageKey = me ? `conversation:${me.email}` : GUEST_KEY;
+  const { state } = useLocation();
   const [conversationId, setConversationId] = useState<string | null>(() => sessionStorage.getItem(storageKey));
   const [bubbles, setBubbles] = useState<Bubble[]>([]);
   const [input, setInput] = useState('');
@@ -66,11 +77,28 @@ export function ChatPage() {
   });
   // Until we know who is chatting, the conversation key isn't final: a message sent then
   // was wiped when the login check answered (seen on a cold start). So wait for it.
-  const connecting = me === undefined;
+  const [claiming, setClaiming] = useState(false);
+  const connecting = me === undefined || claiming;
 
   useEffect(() => {
     setConversationId(sessionStorage.getItem(storageKey));
     setBubbles([]);
+
+    // Just logged in from the chat: carry on in it. Taken out of storage first, so it is
+    // asked for once. If the API says no (too old, say), the patient starts a new chat.
+    const guestChat = sessionStorage.getItem(GUEST_KEY);
+    if (!me || !isFromChat(state) || !guestChat) return;
+    sessionStorage.removeItem(GUEST_KEY);
+    setClaiming(true);
+    api<Bubble[]>(`/chat/${guestChat}/claim`, { method: 'POST' })
+      .then((messages) => {
+        sessionStorage.setItem(storageKey, guestChat);
+        setConversationId(guestChat);
+        setBubbles(messages.map(({ role, text, cards }) => ({ role, text, cards: forPatient(cards ?? []) })));
+      })
+      .catch(() => {})
+      .finally(() => setClaiming(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per person, not per profile change
   }, [storageKey]);
 
   // Keep the newest message in view by scrolling the message list itself. Not
@@ -185,7 +213,7 @@ export function ChatPage() {
               )}
             </div>
           )}
-          <Message role="assistant" text={GREETING} />
+          <Message role="assistant" text={me ? PATIENT_GREETING : GREETING} />
           {!started && (
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
               {actions.map((a) => (
@@ -303,7 +331,7 @@ function SidePanel() {
       )}
       <section className="space-y-1.5 rounded-xl border border-accent-line bg-accent-soft p-5">
         <h2 className="text-sm text-ink">Good to know</h2>
-        <p className="text-ink-muted">The assistant books and explains; your doctor decides. It can't give medical advice, but it can pass your question to the clinic.</p>
+        <p className="text-ink-muted">The assistant books; your doctor decides. It can't give medical advice, but it can pass your question to the clinic.</p>
       </section>
     </div>
   );
