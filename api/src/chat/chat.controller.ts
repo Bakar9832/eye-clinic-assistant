@@ -10,7 +10,7 @@ import { BookDto } from '../booking/booking.dto.js';
 import { BookingService } from '../booking/booking.service.js';
 import { clinicSettings } from '../clinic-settings.js';
 import { Clock } from '../clock.js';
-import { PrismaClient, type Prisma } from '../generated/prisma/client.js';
+import { PrismaClient, type ChatMessage, type Prisma } from '../generated/prisma/client.js';
 import { httpError } from '../http/http-error.js';
 import { IsTimezone } from '../http/is-timezone.js';
 import { doctorOf, storedCards, withoutRepeatedLogin, ticketCard } from '../mcp/clinic-tools.service.js';
@@ -30,6 +30,8 @@ const MAX_MESSAGE_CHARS = 1000;
 const HISTORY = 20;
 /** Anonymous visitors' browsers get a random key, so they can continue their own chat. */
 const ANON_COOKIE = 'chat_anon';
+/** A guest's chat can move to their account only while it is fresh (see claim). */
+const CLAIM_MINUTES = 30;
 const CONVERSATION_ID = /^[0-9a-f-]{36}$/i;
 /** What the conversation records for a click on Confirm. */
 const CONFIRM_MESSAGE = 'Yes, please book it.';
@@ -50,6 +52,13 @@ class ChatDto {
   @Validate(IsTimezone)
   viewerTimezone?: string;
 }
+
+const messageView = (m: ChatMessage) => ({
+  role: m.role === 'USER' ? 'user' : 'assistant',
+  text: m.text,
+  cards: m.cards ?? [],
+  at: m.createdAt.toISOString(),
+});
 
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 
@@ -283,12 +292,32 @@ export class ChatController {
         })
       : null;
     if (!conversation) throw httpError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Conversation not found.');
-    return conversation.messages.map((m) => ({
-      role: m.role === 'USER' ? 'user' : 'assistant',
-      text: m.text,
-      cards: m.cards ?? [],
-      at: m.createdAt.toISOString(),
-    }));
+    return conversation.messages.map(messageView);
+  }
+
+  /**
+   * A guest who logs in from the chat carries on in the same conversation: it becomes the
+   * patient's. Only a guest's chat, only with the key cookie of the browser that wrote it,
+   * and only within CLAIM_MINUTES of its last message, so on a shared computer an older
+   * visitor's chat never ends up in someone else's account. Returns the messages so far.
+   */
+  @Post(':id/claim')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(SessionGuard)
+  @Requires('account.self')
+  async claim(@Param('id') id: string, @Req() req: Request, @CurrentPatient() me: PatientActor) {
+    const key: unknown = req.cookies?.[ANON_COOKIE];
+    const since = new Date(this.clock.now().getTime() - CLAIM_MINUTES * 60_000);
+    const { count } =
+      CONVERSATION_ID.test(id) && typeof key === 'string'
+        ? await this.prisma.conversation.updateMany({
+            where: { id, patientId: null, anonKeyHash: hash(key), lastMessageAt: { gte: since } },
+            data: { patientId: me.id, anonKeyHash: null },
+          })
+        : { count: 0 };
+    if (count === 0) throw httpError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Conversation not found.');
+    const messages = await this.prisma.chatMessage.findMany({ where: { conversationId: id }, orderBy: { seq: 'asc' } });
+    return messages.map(messageView);
   }
 
   /** Whose chat this is: the logged-in patient, or this browser if nobody is logged in. */

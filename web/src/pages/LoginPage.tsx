@@ -1,8 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { useNavigate, useSearchParams } from 'react-router';
+import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import { api, errorText } from '../api/client';
 import { useApp } from '../app-context';
-import { localPath } from '../local-path';
+import { FROM_CHAT, isFromChat, localPath } from '../local-path';
 
 type Mode = 'login' | 'signup' | 'reset';
 
@@ -21,6 +21,7 @@ const linkClass = 'text-sm text-accent underline-offset-2 hover:underline';
 export function LoginPage() {
   const { refreshMe } = useApp();
   const navigate = useNavigate();
+  const { state } = useLocation();
   const [params] = useSearchParams();
   const next = localPath(params.get('next')) ?? '/assistant';
 
@@ -63,7 +64,7 @@ export function LoginPage() {
 
   async function loggedIn(to: string) {
     await refreshMe();
-    navigate(to);
+    navigate(to, isFromChat(state) ? { state: FROM_CHAT } : undefined);
   }
 
   const logIn = (e: FormEvent) => {

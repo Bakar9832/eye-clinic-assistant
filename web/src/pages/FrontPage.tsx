@@ -7,7 +7,7 @@ import { Message } from '../components/ChatMessage';
 import { DoctorNoteCard, TicketCard } from '../components/cards';
 import { PhoneFrame } from '../components/PhoneFrame';
 import { LogoMark } from '../components/LogoMark';
-import { EVAL_CASES, LINKS, SAMPLE_NOTE, SAMPLE_PLAN, SAMPLE_TICKET, SAMPLE_ZONE } from './front/samples';
+import { EVAL_CASES, LINKS, SAMPLE_NOTE, SAMPLE_PLAN, SAMPLE_TICKET, SAMPLE_VISIT, SAMPLE_ZONE } from './front/samples';
 
 const container = 'mx-auto w-full max-w-6xl px-5 sm:px-8';
 
@@ -123,7 +123,7 @@ function OneVisit() {
       piece: (
         <div className="space-y-3">
           <Message role="user" text="Can I see Dr Ayesha on Tuesday morning?" />
-          <Message role="assistant" text="Booked: **Routine eye test**, Tuesday 9 March at 10:30 AM with Dr Ayesha." />
+          <Message role="assistant" text={`Booked: **Routine eye test**, ${SAMPLE_VISIT.toFormat('cccc d LLLL')} at 10:30 AM with Dr Ayesha.`} />
           <TicketCard card={SAMPLE_TICKET} zone={SAMPLE_ZONE} />
         </div>
       ),
@@ -140,7 +140,7 @@ function OneVisit() {
         <div className="card space-y-3 p-4 text-sm">
           <p className="font-medium text-ink">Your care plan from Eye Clinic is ready</p>
           <p className="text-ink-muted">
-            Your doctor has written a care plan for you after your visit on 9 March 2027. Open it here: <span className="font-mono text-xs">…/plan#(private link)</span>
+            Your doctor has written a care plan for you after your visit on {SAMPLE_VISIT.toFormat('d LLLL yyyy')}. Open it here: <span className="font-mono text-xs">…/plan#(private link)</span>
           </p>
           <p className="text-ink-muted">You will be asked for your date of birth. The link works for 30 days.</p>
           <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3">

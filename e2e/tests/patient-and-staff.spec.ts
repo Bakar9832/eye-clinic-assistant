@@ -165,6 +165,16 @@ test.describe('the chat (scripted agent, real tools)', () => {
     await page.getByRole('button', { name: 'Send' }).click();
     await page.getByRole('region', { name: 'Log in to continue' }).getByRole('link', { name: 'Log in' }).click();
     await expect(page).toHaveURL(/\/login\?next=%2Fassistant$/);
+
+    // After logging in there, the guest's messages are still on the screen and the chat goes on.
+    await page.getByLabel('Email').fill('demo.patient@example.com');
+    await page.getByLabel('Password').fill(process.env.SEED_PATIENT_PASSWORD!);
+    await page.getByRole('main').getByRole('button', { name: 'Log in' }).click();
+    await expect(page.getByText('Please log in to see your appointments.')).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Log in to continue' })).toHaveCount(0);
+    await page.getByLabel('Message').fill('Show me my appointments.');
+    await page.getByRole('button', { name: 'Send' }).click();
+    await expect(page.getByText(/You have \d+ appointments/)).toBeVisible();
   });
 
   test('E7. an out-of-scope request gets the eye-care-only reply and books nothing', async ({ page }) => {

@@ -3,7 +3,7 @@
 
 import { seedClinic } from '../prisma/clinic-data.js';
 import type { Card } from '../src/mcp/clinic-tools.service.js';
-import { createTestApp, login, mcpClient, toolData, type TestApp } from './harness.js';
+import { createTestApp, login, mcpClient, signUp, toolData, type TestApp } from './harness.js';
 
 let t: TestApp;
 let clinic: Awaited<ReturnType<typeof seedClinic>>;
@@ -131,6 +131,54 @@ describe('T11. who can read a conversation', () => {
     await visitor.get(`/chat/${conversationId}`).expect(200);
     await t.browser().get(`/chat/${conversationId}`).expect(404);
     expect(t.agent.turns[0].context.loggedIn).toBe(false);
+  });
+});
+
+describe('T12. a guest who logs in carries on in the same chat', () => {
+  // The same browser, so it keeps the guest's cookie next to the new session.
+  const signIn = (browser: ReturnType<TestApp['browser']>) => signUp(t, browser, DEMO);
+  const guestChat = async (message = 'Do you see children?') => {
+    const browser = t.browser();
+    const { conversationId } = (await browser.post('/chat').send({ message }).expect(200)).body;
+    return { browser, id: conversationId as string };
+  };
+
+  it('the chat becomes theirs, with its messages, and the agent sees them on the next turn', async () => {
+    t.agent.respond = async () => ({ reply: 'Yes, Dr Ayesha does.', cards: [] });
+    const { browser, id } = await guestChat();
+    await signIn(browser);
+
+    const res = await browser.post(`/chat/${id}/claim`).send({}).expect(200);
+    expect(res.body.map((m: { role: string; text: string }) => [m.role, m.text])).toEqual([
+      ['user', 'Do you see children?'],
+      ['assistant', 'Yes, Dr Ayesha does.'],
+    ]);
+    await browser.post('/chat').send({ message: 'Book one', conversationId: id }).expect(200);
+    expect(t.agent.turns[1].messages).toHaveLength(3);
+    expect(t.agent.turns[1].context.loggedIn).toBe(true);
+
+    expect(await t.prisma.conversation.findUniqueOrThrow({ where: { id } })).toMatchObject({ patientId: clinic.patients.demo.id, anonKeyHash: null });
+    await browser.post(`/chat/${id}/claim`).send({}).expect(404); // once
+  });
+
+  it("never someone else's: another browser's, another patient's, or without a login", async () => {
+    const { browser, id } = await guestChat('My eye hurts');
+    await browser.post(`/chat/${id}/claim`).send({}).expect(401);
+    const stranger = await login(t, 'test.two@example.com');
+    await stranger.post(`/chat/${id}/claim`).send({}).expect(404); // knows the id, not the cookie
+
+    const demo = await login(t, DEMO);
+    const own = (await demo.post('/chat').send({ message: 'Private' }).expect(200)).body.conversationId;
+    await stranger.post(`/chat/${own}/claim`).send({}).expect(404);
+    await stranger.post('/chat/not-an-id/claim').send({}).expect(404);
+    expect((await t.prisma.conversation.findUniqueOrThrow({ where: { id } })).patientId).toBeNull();
+  });
+
+  it('not after 30 minutes: on a shared computer it may be another person logging in', async () => {
+    const { browser, id } = await guestChat();
+    t.clock.advanceMinutes(31);
+    await signIn(browser);
+    await browser.post(`/chat/${id}/claim`).send({}).expect(404);
   });
 });
 

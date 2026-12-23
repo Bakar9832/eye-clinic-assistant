@@ -182,10 +182,10 @@ Data model highlight: an appointment is a sequence of steps, each holding one re
 
 | Suite | Tests |
 |---|---|
-| API unit and database (Vitest) | 490 |
-| API over HTTP against a real Postgres (Vitest + supertest) | 342 |
+| API unit and database (Vitest) | 492 |
+| API over HTTP against a real Postgres (Vitest + supertest) | 345 |
 | Agent (pytest) | 34 |
-| Web app (Vitest + Testing Library) | 210 |
+| Web app (Vitest + Testing Library) | 215 |
 | Browser end to end (Playwright) | 27 |
 
 The permission tests try routes as each role, and include a patient trying to read and change another patient's appointments, results and profile, over REST, GraphQL and the agent's tools. The care plan tests try every route as each role (including a doctor opening another doctor's patient), tamper with, expire and replace the private link, lock it with five wrong dates of birth, and check that no email, audit entry, stored chat or model tool result contains an item name or direction. One browser test follows a plan from the doctor sending it, to the patient opening the link on a phone, to the front desk seeing "Opened". The `/try` page is played through at laptop and phone width, and with the keyboard alone, and must not make a single API request.

@@ -4,6 +4,7 @@ import { LogoMark } from './LogoMark';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { api } from '../api/client';
 import { useApp } from '../app-context';
+import { FROM_CHAT } from '../local-path';
 import { ZoneSelect } from './ZoneSelect';
 
 const nav = [
@@ -23,6 +24,9 @@ export function Layout() {
   const { clinic, me } = useApp();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const location = useLocation();
+  // Logging in from the chat carries the chat over; switching to "Sign up" keeps that.
+  const loginState = location.pathname === '/assistant' ? FROM_CHAT : location.pathname === '/login' ? location.state : undefined;
 
   async function logout() {
     try {
@@ -71,10 +75,10 @@ export function Layout() {
             ) : (
               // Shown at once, also while it isn't known yet who is logged in.
               <span className="flex items-center gap-2">
-                <Link to="/login" className="btn-primary px-3.5 py-1.5 whitespace-nowrap">
+                <Link to="/login" state={loginState} className="btn-primary px-3.5 py-1.5 whitespace-nowrap">
                   Log in
                 </Link>
-                <Link to="/login?mode=signup" className="rounded-lg px-2 py-1.5 whitespace-nowrap text-ink hover:bg-slate-100">
+                <Link to="/login?mode=signup" state={loginState} className="rounded-lg px-2 py-1.5 whitespace-nowrap text-ink hover:bg-slate-100">
                   Sign up
                 </Link>
               </span>

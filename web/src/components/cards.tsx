@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 import { api, ApiError, errorText } from '../api/client';
 import type { Card } from '../api/types';
 import { useApp } from '../app-context';
+import { FROM_CHAT } from '../local-path';
 import { CarePlanView } from './CarePlanView';
 import { TimeText } from './TimeText';
 
@@ -182,7 +183,7 @@ function CallbackOfferCard({ card, active, onRequest }: { card: Extract<Card, { 
         </button>
       ) : (
         <p className="text-sm text-ink-muted">
-          <Link to="/login" className="font-medium text-accent underline-offset-2 hover:underline">
+          <Link to="/login" state={FROM_CHAT} className="font-medium text-accent underline-offset-2 hover:underline">
             Log in
           </Link>{' '}
           and the clinic's staff can call you back.
@@ -198,10 +199,10 @@ function LoginPromptCard() {
   return (
     <section aria-label="Log in to continue" className="card flex flex-wrap items-center gap-3 p-4">
       <p className="w-full text-ink-muted">This part needs your account.</p>
-      <Link to={`/login?${back}`} className="btn-primary min-h-11">
+      <Link to={`/login?${back}`} state={FROM_CHAT} className="btn-primary min-h-11">
         Log in
       </Link>
-      <Link to={`/login?mode=signup&${back}`} className="btn-secondary min-h-11">
+      <Link to={`/login?mode=signup&${back}`} state={FROM_CHAT} className="btn-secondary min-h-11">
         Sign up
       </Link>
     </section>
