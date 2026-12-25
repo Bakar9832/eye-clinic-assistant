@@ -32,6 +32,7 @@ const PAIRS: [text: string, background: string][] = [
   ['ink', 'white'],
   ['ink-muted', 'page'],
   ['ink-muted', 'white'],
+  ['ink-muted', 'surface'],
   ['ink-muted', 'accent-soft'],
   ['slate-500', 'white'],
   ['slate-500', 'page'],

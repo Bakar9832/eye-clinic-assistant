@@ -54,6 +54,12 @@ export function Layout() {
           </Link>
           <AssistantStatus />
           <div className="ml-auto flex min-w-0 items-center gap-2 sm:gap-4">
+            {/* On every page but the booking page itself. Below lg the bottom tab bar has Book. */}
+            {location.pathname !== '/calendar' && (
+              <Link to="/calendar" className="btn-primary whitespace-nowrap max-lg:hidden">
+                <CalendarDays aria-hidden className="size-4" /> Book a visit
+              </Link>
+            )}
             <ZoneSelect />
             {me ? (
               <span className="flex items-center gap-1 sm:gap-3">
@@ -75,7 +81,7 @@ export function Layout() {
             ) : (
               // Shown at once, also while it isn't known yet who is logged in.
               <span className="flex items-center gap-2">
-                <Link to="/login" state={loginState} className="btn-primary px-3.5 py-1.5 whitespace-nowrap">
+                <Link to="/login" state={loginState} className="btn-secondary px-3.5 py-1.5 whitespace-nowrap">
                   Log in
                 </Link>
                 <Link to="/login?mode=signup" state={loginState} className="rounded-lg px-2 py-1.5 whitespace-nowrap text-ink hover:bg-slate-100">
@@ -96,7 +102,7 @@ export function Layout() {
                 key={item.to}
                 to={item.to}
                 className={({ isActive }) =>
-                  `flex items-center gap-3 rounded-lg px-3 py-2.5 ${isActive ? 'bg-accent-soft font-medium text-accent' : 'text-ink-muted hover:bg-white hover:text-ink'}`
+                  `flex items-center gap-3 rounded-lg px-3 py-3 ${isActive ? 'bg-accent-soft font-medium text-accent' : 'text-ink-muted hover:bg-white hover:text-ink'}`
                 }
               >
                 <item.icon aria-hidden className="size-4 shrink-0" />

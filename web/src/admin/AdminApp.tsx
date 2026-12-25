@@ -1,4 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
+import { CalendarDays, CalendarPlus, Glasses, Inbox, ScrollText, Settings, ShieldCheck, Users, type LucideIcon } from 'lucide-react';
 import { NavLink, Navigate, Outlet, Route, Routes, useNavigate } from 'react-router';
 import { api } from '../api/client';
 import { useApp } from '../app-context';
@@ -22,15 +23,15 @@ import { allowed, useStaffMe } from './staff-api';
  * map via /staff/me, and the API refuses the same things; this only hides what won't work.
  */
 const SCHEDULE = ['schedule.view_all', 'schedule.view_own'];
-const SECTIONS: { to: string; label: string; needs: string[] }[] = [
-  { to: '/admin', label: 'Schedule', needs: SCHEDULE },
-  { to: '/admin/patients', label: 'Patients', needs: ['patient.search'] },
-  { to: '/admin/handoffs', label: 'Handoffs', needs: ['task.manage'] },
-  { to: '/admin/guardrails', label: 'Guardrails', needs: ['guardrails.view'] },
-  { to: '/admin/glasses', label: 'Glasses', needs: ['glasses.manage'] },
-  { to: '/admin/book', label: 'New booking', needs: ['appointment.book_for_patient'] },
-  { to: '/admin/settings', label: 'Settings', needs: ['settings.manage'] },
-  { to: '/admin/audit', label: 'Audit log', needs: ['auditlog.view'] },
+const SECTIONS: { to: string; label: string; icon: LucideIcon; needs: string[] }[] = [
+  { to: '/admin', label: 'Schedule', icon: CalendarDays, needs: SCHEDULE },
+  { to: '/admin/patients', label: 'Patients', icon: Users, needs: ['patient.search'] },
+  { to: '/admin/handoffs', label: 'Handoffs', icon: Inbox, needs: ['task.manage'] },
+  { to: '/admin/guardrails', label: 'Guardrails', icon: ShieldCheck, needs: ['guardrails.view'] },
+  { to: '/admin/glasses', label: 'Glasses', icon: Glasses, needs: ['glasses.manage'] },
+  { to: '/admin/book', label: 'New booking', icon: CalendarPlus, needs: ['appointment.book_for_patient'] },
+  { to: '/admin/settings', label: 'Settings', icon: Settings, needs: ['settings.manage'] },
+  { to: '/admin/audit', label: 'Audit log', icon: ScrollText, needs: ['auditlog.view'] },
 ];
 
 export function AdminApp() {
@@ -74,37 +75,45 @@ function AdminLayout() {
   }
 
   return (
-    <div className="min-h-screen bg-page">
-      <header className="border-b border-line bg-white">
-        <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-4">
+    <div className="staff-area min-h-dvh bg-page lg:flex">
+      {/*
+        One set of elements for both layouts: clinic, sections, account. From lg up they stack
+        in that order as a sidebar. Below lg they wrap as a header: `order` puts the account
+        beside the clinic's name, and the sections, a full row wide, drop to a line of tabs.
+      */}
+      <header className="flex flex-wrap items-center gap-x-3 border-b border-line bg-white lg:sticky lg:top-0 lg:h-dvh lg:w-56 lg:shrink-0 lg:flex-col lg:flex-nowrap lg:items-stretch lg:border-r lg:border-b-0">
+        <div className="flex items-center gap-2.5 py-3 pl-4 lg:py-5 lg:pr-4">
           <LogoMark />
-          <span className="font-semibold tracking-tight whitespace-nowrap text-ink">{clinic?.name ?? 'Clinic'}</span>
-          <span className="rounded-full border border-accent-line bg-accent-soft px-2.5 py-0.5 text-xs font-medium text-accent">Staff</span>
-          <span className="ml-auto flex items-center gap-3 text-sm">
-            <span className="hidden text-ink sm:inline">
-              {staff.displayName} <span className="text-ink-muted">· {staff.role.toLowerCase()}</span>
-            </span>
-            <button onClick={logout} className="btn-secondary px-3 py-1.5">
-              Log out
-            </button>
+          <span className="leading-tight">
+            <span className="block font-semibold tracking-tight text-ink">{clinic?.name ?? 'Clinic'}</span>
+            <span className="block text-xs text-ink-muted">Staff area</span>
           </span>
         </div>
-        <nav className="mx-auto flex max-w-7xl gap-1 overflow-x-auto px-3 pb-2">
+        <nav className="order-last flex w-full gap-1 overflow-x-auto px-3 pb-2 lg:order-none lg:min-h-0 lg:flex-1 lg:flex-col lg:overflow-y-auto lg:pt-1">
           {SECTIONS.filter((s) => allowed(staff, ...s.needs)).map((s) => (
             <NavLink
               key={s.to}
               to={s.to}
               end
               className={({ isActive }) =>
-                `rounded-lg px-3 py-1.5 text-sm whitespace-nowrap ${isActive ? 'bg-accent-soft font-medium text-accent' : 'text-ink-muted hover:bg-slate-100 hover:text-ink'}`
+                `flex shrink-0 items-center gap-2.5 rounded-lg px-3 py-2 whitespace-nowrap ${isActive ? 'bg-accent-soft font-medium text-accent' : 'text-ink-muted hover:bg-slate-100 hover:text-ink'}`
               }
             >
+              <s.icon aria-hidden className="size-4 shrink-0" />
               {s.label}
             </NavLink>
           ))}
         </nav>
+        <div className="ml-auto flex items-center gap-3 pr-4 text-sm lg:ml-0 lg:flex-col lg:items-stretch lg:border-t lg:border-line lg:p-4">
+          <span className="leading-tight text-ink max-sm:hidden">
+            {staff.displayName} <span className="text-ink-muted lg:block"><span className="lg:hidden">· </span>{staff.role.toLowerCase()}</span>
+          </span>
+          <button onClick={logout} className="btn-secondary px-3 py-1.5">
+            Log out
+          </button>
+        </div>
       </header>
-      <main className="mx-auto max-w-7xl px-4 py-8">
+      <main className="mx-auto w-full max-w-7xl min-w-0 px-4 py-8 lg:flex-1">
         <Outlet />
       </main>
     </div>

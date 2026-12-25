@@ -13,7 +13,7 @@ import { allowed, clinicTime, isOpen, MIN_REASON, OUTCOME_CODES, OUTCOME_LABELS,
 const NOTE_LIMIT = 500;
 
 /** How each status is shown. */
-const STATUS_STYLE: Record<AppointmentStatus, string> = {
+export const STATUS_STYLE: Record<AppointmentStatus, string> = {
   BOOKED: 'bg-accent-soft text-accent',
   CONFIRMED: 'bg-emerald-50 text-emerald-700',
   CHECKED_IN: 'bg-amber-50 text-amber-800',
@@ -22,15 +22,15 @@ const STATUS_STYLE: Record<AppointmentStatus, string> = {
   NO_SHOW: 'bg-slate-100 text-ink-muted',
 };
 /**
- * Wide screens: every visit is one line in the same columns, its buttons at the right end,
+ * From 1400px, where the columns fit beside the sidebar: every visit is one line in the same columns, its buttons at the right end,
  * and anything opened takes the full width below. Smaller screens stack, as before.
  */
-const ROW = 'xl:grid xl:grid-cols-[minmax(0,1fr)_22rem] xl:items-center xl:gap-x-4 xl:gap-y-2 xl:space-y-0';
-const CELLS = 'xl:grid xl:grid-cols-[5.25rem_minmax(0,1.2fr)_minmax(0,1.3fr)_minmax(0,1fr)_6rem_7.5rem_6rem] xl:gap-x-3';
-const BUTTONS = 'xl:col-start-2 xl:justify-end';
-const BELOW = 'xl:order-1 xl:col-span-full';
+const ROW = 'min-[1400px]:grid min-[1400px]:grid-cols-[minmax(0,1fr)_22rem] min-[1400px]:items-center min-[1400px]:gap-x-4 min-[1400px]:gap-y-2 min-[1400px]:space-y-0';
+const CELLS = 'min-[1400px]:grid min-[1400px]:grid-cols-[5.25rem_minmax(0,1.2fr)_minmax(0,1.3fr)_minmax(0,1fr)_6rem_7.5rem_6rem] min-[1400px]:gap-x-3';
+const BUTTONS = 'min-[1400px]:col-start-2 min-[1400px]:justify-end';
+const BELOW = 'min-[1400px]:order-1 min-[1400px]:col-span-full';
 
-const statusWord = (s: AppointmentStatus) => s.toLowerCase().replace('_', ' ');
+export const statusWord = (s: AppointmentStatus) => s.toLowerCase().replace('_', ' ');
 
 /**
  * The clinic's day, in clinic time, with the front desk's quick actions on each visit.
@@ -104,7 +104,7 @@ export function SchedulePage() {
               return (
                 <li key={a.id} className={`space-y-2 px-4 py-3 ${ROW}`} aria-label={`${clinicTime(a.start, clinic.timezone)} ${a.patient.fullName ?? ''}`}>
                   <div className={`flex flex-wrap items-baseline gap-x-4 gap-y-1 ${CELLS}`}>
-                    <span className="w-20 xl:w-auto font-medium tabular-nums">{clinicTime(a.start, clinic.timezone)}</span>
+                    <span className="w-20 min-[1400px]:w-auto font-medium tabular-nums">{clinicTime(a.start, clinic.timezone)}</span>
                     {allowed(staff, 'patient.view_profile') ? (
                       <Link to={`/admin/patients/${a.patient.id}`} className="font-medium hover:underline">
                         {name}
@@ -113,9 +113,9 @@ export function SchedulePage() {
                       <span className="font-medium">{name}</span>
                     )}
                     <span className="text-sm text-slate-600">{a.type.name}</span>
-                    <span className="text-sm text-slate-600 max-xl:empty:hidden">{a.doctor}</span>
+                    <span className="text-sm text-slate-600 max-[1400px]:empty:hidden">{a.doctor}</span>
                     {/* On wide screens the notes about a visit stay in its status column. */}
-                    <div className="contents xl:flex xl:flex-wrap xl:gap-1">
+                    <div className="contents min-[1400px]:flex min-[1400px]:flex-wrap min-[1400px]:gap-1">
                       <span className={`rounded-md px-2 py-0.5 text-xs font-medium ${STATUS_STYLE[a.status]}`}>{statusWord(a.status)}</span>
                       {a.mergedIntoId && <span className="text-xs text-ink-muted">merged into another visit</span>}
                       {a.attentionReason && (
@@ -124,7 +124,7 @@ export function SchedulePage() {
                         </span>
                       )}
                     </div>
-                    <span className="max-xl:empty:hidden">
+                    <span className="max-[1400px]:empty:hidden">
                       {/* A draft is the doctor's own business; everyone else sees it once it is sent. */}
                       {(a.carePlan === 'SENT' || a.carePlan === 'OPENED' || (canPlan && a.carePlan === 'DRAFT')) && <CarePlanBadge word={a.carePlan} />}
                     </span>
@@ -135,7 +135,7 @@ export function SchedulePage() {
                   {(canRecord || canCorrect || canPlan) && (
                     // The doctor's buttons share one row; an opened form takes the whole width.
                     <div
-                      className={`flex flex-wrap items-center gap-2 [&>form]:basis-full [&>p]:basis-full [&>section]:basis-full ${BUTTONS} xl:has-[>form,>p,>section]:order-1 xl:has-[>form,>p,>section]:col-span-full`}
+                      className={`flex flex-wrap items-center gap-2 [&>form]:basis-full [&>p]:basis-full [&>section]:basis-full ${BUTTONS} min-[1400px]:has-[>form,>p,>section]:order-1 min-[1400px]:has-[>form,>p,>section]:col-span-full`}
                     >
                       {canRecord && <OutcomeEditor appointmentId={a.id} day={day} />}
                       {canCorrect && <OutcomeEditor appointmentId={a.id} day={day} existing />}
@@ -191,7 +191,7 @@ function QuickActions({ a, day, isToday, siblings }: { a: ScheduleItem; day: str
   };
 
   return (
-    <div className="space-y-2 xl:contents">
+    <div className="space-y-2 min-[1400px]:contents">
       <div role="group" aria-label="Actions" className={`flex flex-wrap gap-1.5 ${BUTTONS}`}>
         {steps.filter(([, , show]) => show).map(([action, label]) => (
           <button key={action} onClick={() => step.mutate(action)} disabled={step.isPending} className="btn-secondary px-2.5 py-1 text-sm">

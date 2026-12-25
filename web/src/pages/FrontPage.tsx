@@ -7,6 +7,7 @@ import { Message } from '../components/ChatMessage';
 import { DoctorNoteCard, TicketCard } from '../components/cards';
 import { PhoneFrame } from '../components/PhoneFrame';
 import { LogoMark } from '../components/LogoMark';
+import { DeskDay } from './front/DeskDay';
 import { EVAL_CASES, LINKS, SAMPLE_NOTE, SAMPLE_PLAN, SAMPLE_TICKET, SAMPLE_VISIT, SAMPLE_ZONE } from './front/samples';
 
 const container = 'mx-auto w-full max-w-6xl px-5 sm:px-8';
@@ -26,6 +27,7 @@ export function FrontPage() {
       <main id="main">
         <Hero />
         <OneVisit />
+        <DeskDay />
         <ThreeViews />
         <Rules />
         <About />
@@ -45,9 +47,12 @@ function Header() {
           <LogoMark />
           <span className="font-semibold tracking-tight text-ink">Eye Clinic Assistant</span>
         </Link>
-        <nav aria-label="On this page" className="hidden gap-5 text-ink-muted md:flex">
+        <nav aria-label="On this page" className="hidden gap-5 whitespace-nowrap text-ink-muted lg:flex">
           <a href="#visit" className="hover:text-ink">
             How it works
+          </a>
+          <a href="#desk" className="hover:text-ink">
+            Front desk
           </a>
           <a href="#views" className="hover:text-ink">
             Who sees what
@@ -72,13 +77,18 @@ function Header() {
   );
 }
 
+/**
+ * Beside the phone, the text starts at the top, so the buttons are in view on a short laptop
+ * window. Only a window at least 860px tall has room to centre it.
+ */
 function Hero() {
   return (
-    <section aria-labelledby="hero-title" className={`${container} grid items-center gap-12 py-14 lg:grid-cols-[1fr_auto] lg:py-20`}>
+    <section
+      aria-labelledby="hero-title"
+      className={`${container} grid items-start gap-12 py-14 lg:grid-cols-[1fr_auto] lg:py-10 lg:[@media(min-height:860px)]:items-center lg:[@media(min-height:860px)]:py-20`}
+    >
       <div className="max-w-2xl space-y-6">
-        <h1 id="hero-title" className="text-4xl leading-tight sm:text-5xl">
-          The front desk that remembers what the doctor said.
-        </h1>
+        <EyeChartTitle />
         <p className="text-lg text-ink-muted sm:text-xl">
           Patients book by chat or voice, and leave with their doctor's instructions on their phone. Anything medical goes to a person.
         </p>
@@ -101,12 +111,35 @@ function Hero() {
   );
 }
 
+/** Read from the top like an eye chart: each line smaller, with the eyesight it takes to read it. */
+const CHART = [
+  { text: 'The front desk', acuity: '20/200', size: 'text-[2.35rem] sm:text-[3.6rem] lg:text-[4rem] xl:text-[4.5rem]' },
+  { text: 'that remembers', acuity: '20/100', size: 'text-[1.8rem] sm:text-[2.75rem] lg:text-[3.05rem] xl:text-[3.4rem]' },
+  { text: 'what the doctor said.', acuity: '20/50', size: 'text-[1.35rem] sm:text-[2rem] lg:text-[2.2rem] xl:text-[2.45rem]' },
+];
+
+/** The label gives screen readers one plain sentence instead of three pieces and the numbers. */
+function EyeChartTitle() {
+  return (
+    <h1 id="hero-title" aria-label="The front desk that remembers what the doctor said.">
+      {CHART.map((line, i) => (
+        <span key={line.acuity} className={`flex items-baseline justify-between gap-3 ${i < CHART.length - 1 ? 'mb-3 border-b border-line pb-3' : ''}`}>
+          <span className={line.size}>{line.text}</span>
+          <span aria-hidden className="font-sans text-sm font-normal tracking-normal text-ink-muted tabular-nums">
+            {line.acuity}
+          </span>
+        </span>
+      ))}
+    </h1>
+  );
+}
+
 /** The real care plan page inside a phone outline. Shown, not used: nothing in it can be focused. */
 function Phone() {
   return (
     <figure className="mx-auto w-full max-w-[21rem]">
       <PhoneFrame>
-        <div inert className="h-[36rem] overflow-hidden rounded-[2rem] bg-page px-3 pt-6 text-[0.8rem]">
+        <div inert className="h-[min(36rem,calc(100dvh-12rem))] min-h-[22rem] overflow-hidden rounded-[2rem] bg-page px-3 pt-6 text-[0.8rem]">
           <CarePlanView plan={SAMPLE_PLAN} zone={SAMPLE_ZONE} printable={false} />
         </div>
       </PhoneFrame>
@@ -168,7 +201,7 @@ function OneVisit() {
   ];
 
   return (
-    <section id="visit" aria-labelledby="visit-title" className="border-t border-line bg-white py-16">
+    <section id="visit" aria-labelledby="visit-title" className="border-y border-line bg-white py-16">
       <div className={container}>
         <h2 id="visit-title" className="text-3xl">
           One visit, start to finish
@@ -212,33 +245,35 @@ const VIEWS: { who: string; sees: string[]; never: string[] }[] = [
 
 function ThreeViews() {
   return (
-    <section id="views" aria-labelledby="views-title" className={`${container} py-16`}>
-      <h2 id="views-title" className="text-3xl">
-        Three people, three views
-      </h2>
-      <p className="mt-3 max-w-2xl text-ink-muted">Each role sees what its job needs. The API checks it on every request, whatever the screen shows.</p>
-      <div className="mt-10 divide-y divide-line border-y border-line">
-        {VIEWS.map((v) => (
-          <div key={v.who} className="grid gap-4 py-6 md:grid-cols-[10rem_1fr_1fr]">
-            <h3 className="text-xl">{v.who}</h3>
-            <div>
-              <p className="text-sm font-medium text-ink">Can see</p>
-              <ul className="mt-1 list-disc space-y-1 pl-5 text-ink-muted">
-                {v.sees.map((s) => (
-                  <li key={s}>{s}</li>
-                ))}
-              </ul>
+    <section id="views" aria-labelledby="views-title" className="border-y border-line bg-white py-16">
+      <div className={container}>
+        <h2 id="views-title" className="text-3xl">
+          Three people, three views
+        </h2>
+        <p className="mt-3 max-w-2xl text-ink-muted">Each role sees what its job needs. The API checks it on every request, whatever the screen shows.</p>
+        <div className="mt-10 divide-y divide-line border-y border-line">
+          {VIEWS.map((v) => (
+            <div key={v.who} className="grid gap-4 py-6 md:grid-cols-[10rem_1fr_1fr]">
+              <h3 className="text-xl">{v.who}</h3>
+              <div>
+                <p className="text-sm font-medium text-ink">Can see</p>
+                <ul className="mt-1 list-disc space-y-1 pl-5 text-ink-muted">
+                  {v.sees.map((s) => (
+                    <li key={s}>{s}</li>
+                  ))}
+                </ul>
+              </div>
+              <div>
+                <p className="text-sm font-medium text-ink">Can't see</p>
+                <ul className="mt-1 list-disc space-y-1 pl-5 text-ink-muted">
+                  {v.never.map((s) => (
+                    <li key={s}>{s}</li>
+                  ))}
+                </ul>
+              </div>
             </div>
-            <div>
-              <p className="text-sm font-medium text-ink">Can't see</p>
-              <ul className="mt-1 list-disc space-y-1 pl-5 text-ink-muted">
-                {v.never.map((s) => (
-                  <li key={s}>{s}</li>
-                ))}
-              </ul>
-            </div>
-          </div>
-        ))}
+          ))}
+        </div>
       </div>
     </section>
   );
@@ -265,7 +300,7 @@ const RULES: { rule: string; how: string }[] = [
 
 function Rules() {
   return (
-    <section id="rules" aria-labelledby="rules-title" className="border-y border-line bg-white py-16">
+    <section id="rules" aria-labelledby="rules-title" className="py-16">
       <div className={`${container} grid gap-10 lg:grid-cols-[minmax(0,22rem)_1fr]`}>
         <div className="space-y-3">
           <h2 id="rules-title" className="text-3xl">
@@ -296,35 +331,37 @@ function Rules() {
 
 function About() {
   return (
-    <section id="about" aria-labelledby="about-title" className={`${container} py-16`}>
-      <div className="max-w-2xl space-y-4">
-        <h2 id="about-title" className="text-3xl">
-          About this project
-        </h2>
-        <p className="text-ink-muted">
-          Built by Muhammad Abu Bakar, a full-stack engineer, as a demonstration of an AI assistant that takes real actions safely. It is not a medical product
-          and is not used by a real clinic. Every patient, doctor and appointment here is made up.
-        </p>
-        <ul className="flex flex-wrap gap-x-6 gap-y-2">
-          <li>
-            <a href={LINKS.github} target="_blank" rel="noreferrer" className="font-medium text-accent underline underline-offset-2">
-              The code on GitHub
-            </a>
-          </li>
-          <li>
-            <a href={LINKS.video} target="_blank" rel="noreferrer" className="font-medium text-accent underline underline-offset-2">
-              The demo video
-            </a>
-          </li>
-          <li>
-            <a href={LINKS.linkedin} target="_blank" rel="noreferrer" className="font-medium text-accent underline underline-offset-2">
-              Muhammad Abu Bakar on LinkedIn
-            </a>
-          </li>
-        </ul>
-        <Link to="/try" className="btn-primary mt-2 px-5 py-3">
-          Try it yourself <ArrowRight aria-hidden className="size-4" />
-        </Link>
+    <section id="about" aria-labelledby="about-title" className="border-t border-line bg-white py-16">
+      <div className={container}>
+        <div className="max-w-2xl space-y-4">
+          <h2 id="about-title" className="text-3xl">
+            About this project
+          </h2>
+          <p className="text-ink-muted">
+            Built by Muhammad Abu Bakar, a full-stack engineer, as a demonstration of an AI assistant that takes real actions safely. It is not a medical product
+            and is not used by a real clinic. Every patient, doctor and appointment here is made up.
+          </p>
+          <ul className="flex flex-wrap gap-x-6 gap-y-2">
+            <li>
+              <a href={LINKS.github} target="_blank" rel="noreferrer" className="font-medium text-accent underline underline-offset-2">
+                The code on GitHub
+              </a>
+            </li>
+            <li>
+              <a href={LINKS.video} target="_blank" rel="noreferrer" className="font-medium text-accent underline underline-offset-2">
+                The demo video
+              </a>
+            </li>
+            <li>
+              <a href={LINKS.linkedin} target="_blank" rel="noreferrer" className="font-medium text-accent underline underline-offset-2">
+                Muhammad Abu Bakar on LinkedIn
+              </a>
+            </li>
+          </ul>
+          <Link to="/try" className="btn-primary mt-2 px-5 py-3">
+            Try it yourself <ArrowRight aria-hidden className="size-4" />
+          </Link>
+        </div>
       </div>
     </section>
   );

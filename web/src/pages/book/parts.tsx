@@ -27,7 +27,7 @@ export const describeVisit = (code: string) => DESCRIPTIONS[code] ?? '';
 /** A step's heading and its content. */
 export function Step({ id, number, title, children }: { id: string; number: number; title: string; children: ReactNode }) {
   return (
-    <section aria-labelledby={id} className="space-y-4">
+    <section aria-labelledby={id} className="space-y-4 [@media(max-height:700px)]:space-y-2.5">
       <h2 id={id} className="flex items-center gap-3 text-xl">
         <span aria-hidden className="grid size-9 place-items-center rounded-full bg-accent font-semibold text-white">
           {number}
@@ -110,20 +110,26 @@ export interface VisitType {
 }
 
 export function VisitTypePicker({ types, value, onChange }: { types: VisitType[]; value: string; onChange: (code: string) => void }) {
+  const chosen = types.find((t) => t.code === value);
   return (
-    <div role="group" aria-label="Type of visit" className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-      {types.map((t) => {
-        const selected = t.code === value;
-        return (
-          <Choice key={t.code} selected={selected} onSelect={() => onChange(t.code)} className="pr-11">
-            <span className="block">
-              <span className="font-semibold">{t.name}</span>
-              <span className={selected ? 'text-slate-200' : 'text-ink-muted'}> · about {t.typicalMin} min</span>
-            </span>
-            <span className={`block leading-snug ${selected ? 'text-slate-200' : 'text-ink-muted'}`}>{describeVisit(t.code)}</span>
-          </Choice>
-        );
-      })}
+    <div className="space-y-2">
+      <div role="group" aria-label="Type of visit" className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+        {types.map((t) => {
+          const selected = t.code === value;
+          return (
+            <Choice key={t.code} selected={selected} onSelect={() => onChange(t.code)} className="pr-11 leading-snug">
+              <span className="font-semibold">{t.name}</span>{' '}
+              <span className={`whitespace-nowrap ${selected ? 'text-slate-200' : 'text-ink-muted'}`}>about {t.typicalMin} min</span>
+            </Choice>
+          );
+        })}
+      </div>
+      {/* Only the chosen visit is explained, so the list stays short and the next step in view. */}
+      {chosen && describeVisit(chosen.code) && (
+        <p aria-live="polite" className="text-ink-muted">
+          <span className="font-semibold text-ink">{chosen.name}:</span> {describeVisit(chosen.code)}
+        </p>
+      )}
     </div>
   );
 }
@@ -138,7 +144,7 @@ export function DoctorPicker({
   onChange: (id: string) => void;
 }) {
   return (
-    <div className="space-y-2">
+    <div className="space-y-2 sm:[@media(max-height:700px)]:flex sm:[@media(max-height:700px)]:items-center sm:[@media(max-height:700px)]:gap-4 sm:[@media(max-height:700px)]:space-y-0">
       <p id="doctor-label" className="font-medium">
         Doctor
       </p>
