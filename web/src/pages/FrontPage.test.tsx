@@ -50,6 +50,7 @@ describe('the front page', () => {
     const outline = (level: number) => screen.getAllByRole('heading', { level }).filter((h) => !h.closest('[inert]')).map((h) => h.textContent);
     expect(outline(2)).toEqual([
       'One visit, start to finish',
+      "The front desk's day",
       'Three people, three views',
       'The AI talks, the code decides',
       'About this project',

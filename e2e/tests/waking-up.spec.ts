@@ -37,7 +37,7 @@ test.describe('a sleeping server after a refresh', () => {
     await page.route(/\/(me|clinic|chat|availability|appointment-types|auth)(\/|\?|$)/, hang);
     await page.goto('/');
 
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('The front desk that remembers what the doctor said.', { timeout: 1_500 });
+    await expect(page.getByRole('heading', { level: 1 })).toHaveAccessibleName('The front desk that remembers what the doctor said.', { timeout: 1_500 });
     await expect(page.getByRole('heading', { name: 'About this project' })).toBeAttached();
     await expect(page.getByText('EC-7K3QFM').first()).toBeVisible(); // the sample ticket, no server needed
     await expect(page.getByText('Waking up the assistant')).toHaveCount(0);

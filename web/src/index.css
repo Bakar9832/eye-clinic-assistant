@@ -1,12 +1,14 @@
+/*
+ * Atkinson Hyperlegible Next: made by the Braille Institute for low-vision readers. Letters
+ * that are easily confused (I l 1, O 0, B 8) are drawn differently, which suits an eye
+ * clinic's patients, many of them over 55.
+ * Bitter: a slab serif for headings, like the letters on an eye chart.
+ */
+@import '@fontsource-variable/atkinson-hyperlegible-next';
+@import '@fontsource-variable/bitter';
 @import 'tailwindcss';
 
-/* Geist, from the `geist` package (variable weights). */
-@font-face {
-  font-family: 'Geist';
-  src: url('../node_modules/geist/dist/fonts/geist-sans/Geist-Variable.woff2') format('woff2');
-  font-weight: 100 900;
-  font-display: swap;
-}
+/* Geist Mono, from the `geist` package (variable weights): references and tickets. */
 @font-face {
   font-family: 'Geist Mono';
   src: url('../node_modules/geist/dist/fonts/geist-mono/GeistMono-Variable.woff2') format('woff2');
@@ -24,7 +26,8 @@
  * slate-500 5.8:1 on the page, accent 7.7:1 on white, white on accent 7.7:1 (all WCAG AA).
  */
 @theme {
-  --font-sans: 'Geist', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-sans: 'Atkinson Hyperlegible Next Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-display: 'Bitter Variable', ui-serif, Georgia, serif;
   --font-mono: 'Geist Mono', ui-monospace, 'SFMono-Regular', Consolas, monospace;
 
   /* Page, surfaces, lines and text */
@@ -111,9 +114,22 @@ body {
   h1,
   h2,
   h3 {
-    font-weight: 600;
-    letter-spacing: -0.015em;
     color: var(--color-ink);
+  }
+
+  /* The line height goes through Tailwind's own variable: its text-* classes set a line
+     height too, and would win over a plain one here. */
+  h1,
+  h2 {
+    --tw-leading: 1.15;
+    font-family: var(--font-display);
+    font-weight: 650;
+    line-height: 1.15;
+    letter-spacing: -0.015em;
+  }
+
+  h3 {
+    font-weight: 700;
   }
 
   /* One visible focus ring for keyboard users, in the accent colour. */
@@ -151,10 +167,15 @@ body {
   .card {
     @apply rounded-xl border border-line bg-white shadow-sm;
   }
+  /* Buttons are at least 44px tall, easy to tap. */
   .btn-primary {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-accent px-4 py-2 font-medium text-white shadow-sm hover:bg-accent-hover disabled:bg-slate-200 disabled:text-slate-500 disabled:shadow-none;
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-accent px-4 py-2 font-medium text-white shadow-sm hover:bg-accent-hover disabled:bg-slate-200 disabled:text-slate-500 disabled:shadow-none;
   }
   .btn-secondary {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-line bg-white px-4 py-2 font-medium text-ink shadow-sm hover:border-slate-300 hover:bg-slate-50 disabled:opacity-50;
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-line bg-white px-4 py-2 font-medium text-ink shadow-sm hover:border-slate-300 hover:bg-slate-50 disabled:opacity-50;
+  }
+  /* The staff work on dense lists with a mouse, so their buttons can be lower. */
+  .staff-area :is(.btn-primary, .btn-secondary) {
+    @apply min-h-9;
   }
 }
