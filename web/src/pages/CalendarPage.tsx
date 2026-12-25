@@ -131,8 +131,9 @@ export function CalendarPage() {
   const needsDetails = Boolean(me && !me.profileComplete);
 
   return (
-    <div className="space-y-8 text-[1.125rem]">
-      <header className="space-y-1">
+    // On a short window (a laptop with the browser's bars) the spacing tightens, to keep the next step in view.
+    <div className="space-y-8 text-[1.125rem] [@media(max-height:700px)]:-mt-2 [@media(max-height:700px)]:space-y-2.5">
+      <header className="flex flex-col gap-1 sm:[@media(max-height:700px)]:flex-row sm:[@media(max-height:700px)]:items-baseline sm:[@media(max-height:700px)]:gap-4">
         <h1 className="text-3xl">Book an appointment</h1>
         <p className="text-ink-muted">Pick a visit, a day and a time.</p>
       </header>
@@ -150,7 +151,7 @@ export function CalendarPage() {
       </Step>
 
       {soonest && withTimes[0] && (
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border-2 border-accent p-5">
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border-2 border-accent p-5 [@media(max-height:700px)]:py-1.5">
           <p>
             <span className="font-semibold">Soonest available: </span>
             <TimeText iso={soonest.start} />

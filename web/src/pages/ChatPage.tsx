@@ -106,7 +106,8 @@ export function ChatPage() {
   // pushed the whole page down when a reply arrived. (scroll-smooth on the list animates it.)
   useEffect(() => {
     const el = list.current;
-    if (el) el.scrollTop = el.scrollHeight;
+    // Not on an empty chat: on a short screen that would scroll "How can we help?" away.
+    if (el && (bubbles.length > 0 || busy)) el.scrollTop = el.scrollHeight;
   }, [bubbles, busy]);
 
   /**
@@ -215,17 +216,15 @@ export function ChatPage() {
           )}
           <Message role="assistant" text={me ? PATIENT_GREETING : GREETING} />
           {!started && (
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="flex flex-wrap gap-2 pl-10">
               {actions.map((a) => (
                 <button
                   key={a.label}
                   onClick={() => void send(a.message)}
                   disabled={busy || connecting}
-                  className="flex items-center gap-3 rounded-xl border border-line bg-white px-4 py-3.5 text-left font-medium text-ink shadow-sm hover:border-accent-line hover:shadow-md disabled:opacity-50"
+                  className="inline-flex min-h-11 items-center gap-2 rounded-full border border-line bg-white px-4 py-2 text-left font-medium text-ink hover:border-accent-line hover:bg-accent-soft disabled:opacity-50"
                 >
-                  <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-lg bg-accent-soft text-accent">
-                    <a.icon className="size-4" />
-                  </span>
+                  <a.icon aria-hidden className="size-4 shrink-0 text-accent" />
                   {a.label}
                 </button>
               ))}
@@ -294,7 +293,7 @@ export function ChatPage() {
         <VoiceStatus voice={voice} />
       </div>
 
-      <aside aria-label="Your visit and the clinic" className="hidden w-80 shrink-0 overflow-y-auto xl:block">
+      <aside aria-label="Your visit and the clinic" className="hidden w-72 shrink-0 overflow-y-auto xl:block 2xl:w-80">
         <SidePanel />
       </aside>
     </div>

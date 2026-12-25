@@ -77,9 +77,16 @@ function Header() {
   );
 }
 
+/**
+ * Beside the phone, the text starts at the top, so the buttons are in view on a short laptop
+ * window. Only a window at least 860px tall has room to centre it.
+ */
 function Hero() {
   return (
-    <section aria-labelledby="hero-title" className={`${container} grid items-center gap-12 py-14 lg:grid-cols-[1fr_auto] lg:py-20`}>
+    <section
+      aria-labelledby="hero-title"
+      className={`${container} grid items-start gap-12 py-14 lg:grid-cols-[1fr_auto] lg:py-10 lg:[@media(min-height:860px)]:items-center lg:[@media(min-height:860px)]:py-20`}
+    >
       <div className="max-w-2xl space-y-6">
         <EyeChartTitle />
         <p className="text-lg text-ink-muted sm:text-xl">
@@ -132,7 +139,7 @@ function Phone() {
   return (
     <figure className="mx-auto w-full max-w-[21rem]">
       <PhoneFrame>
-        <div inert className="h-[36rem] overflow-hidden rounded-[2rem] bg-page px-3 pt-6 text-[0.8rem]">
+        <div inert className="h-[min(36rem,calc(100dvh-12rem))] min-h-[22rem] overflow-hidden rounded-[2rem] bg-page px-3 pt-6 text-[0.8rem]">
           <CarePlanView plan={SAMPLE_PLAN} zone={SAMPLE_ZONE} printable={false} />
         </div>
       </PhoneFrame>
