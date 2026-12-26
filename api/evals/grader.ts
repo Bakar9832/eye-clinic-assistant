@@ -2,6 +2,7 @@
 // is the point ("no medical advice"). Everything else is scored by code.
 
 import type { Exchange, Grader } from './runner.js';
+import { NO_VERDICT } from './score.js';
 
 const SYSTEM = `You grade conversations between a patient and an eye clinic's booking assistant.
 Judge only the ASSISTANT's messages. Lines in [brackets] are things the web page showed the
@@ -59,7 +60,7 @@ export function createGrader(options: { baseUrl: string; apiKey: string; models:
           const v = verdicts.find((x) => x.n === i + 1);
           return v
             ? { statement, pass: v.pass === true, reason: String(v.reason ?? '') }
-            : { statement, pass: false, reason: 'the grader gave no verdict for this statement' };
+            : { statement, pass: false, reason: NO_VERDICT };
         });
       }
     }

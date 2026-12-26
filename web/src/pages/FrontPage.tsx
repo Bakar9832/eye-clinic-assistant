@@ -310,6 +310,11 @@ function Rules() {
             The assistant can ask to book or cancel; the rules are enforced in the backend. It is tested on {EVAL_CASES} scripted patient conversations, scored by
             checking what actually happened in the database.
           </p>
+          <p>
+            <Link to="/demo/evaluations" className="text-accent underline underline-offset-4">
+              See real test results
+            </Link>
+          </p>
         </div>
         <ol className="space-y-6">
           {RULES.map((r, i) => (

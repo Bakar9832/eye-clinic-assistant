@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { DateTime } from 'luxon';
 import { api, ApiError } from '../api/client';
 
-export type StaffRole = 'DOCTOR' | 'STAFF' | 'ADMIN';
+export type StaffRole = 'DOCTOR' | 'STAFF' | 'ADMIN' | 'ENGINEER';
 
 export interface StaffMe {
   id: string;

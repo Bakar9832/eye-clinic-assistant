@@ -427,6 +427,7 @@ function NewStaffForm() {
           <option value="STAFF">Staff (reception)</option>
           <option value="DOCTOR">Doctor</option>
           <option value="ADMIN">Admin</option>
+          <option value="ENGINEER">Engineer (evaluations only)</option>
         </select>
         {role === 'DOCTOR' && (
           <select aria-label="Doctor's schedule" value={resourceId} onChange={(e) => setResourceId(e.target.value)} className="rounded-lg border border-line bg-white px-2 py-1">

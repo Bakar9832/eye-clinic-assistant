@@ -224,6 +224,7 @@ describe('E6. staff accounts', () => {
       ['dr.bilal@clinic.example', 'DOCTOR', true],
       ['reception@clinic.example', 'STAFF', true],
       ['admin@clinic.example', 'ADMIN', true],
+      ['engineer@clinic.example', 'ENGINEER', true],
     ]);
     await (await staffLogin(t, 'reception@clinic.example')).get('/staff/users').expect(403);
   });

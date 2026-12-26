@@ -16,6 +16,7 @@ const TWO = 'test.two@example.com';
 const STAFF = 'reception@clinic.example';
 const AYESHA = 'dr.ayesha@clinic.example';
 const ADMIN = 'admin@clinic.example';
+const ENGINEER = 'engineer@clinic.example';
 
 beforeAll(async () => {
   t = await createTestApp();
@@ -56,14 +57,16 @@ const READS: [string, string][] = [
   ['staff accounts', '/staff/users'],
   ['clinic settings', '/staff/settings'],
   ['rotas', '/staff/resources'],
+  ['evaluations', '/staff/evaluations/runs'],
 ];
 
 // What each role gets from each read: 200 allowed, 403 logged in but not allowed.
-const EXPECTED: Record<'STAFF' | 'DOCTOR' | 'ADMIN', number[]> = {
-  //       schedule handoffs guardrails glasses patients users settings rotas
-  STAFF:  [200,     200,     200,       200,    200,     403,  403,     403],
-  DOCTOR: [200,     403,     403,       403,    403,     403,  403,     403],
-  ADMIN:  [200,     200,     200,       200,    200,     200,  200,     200],
+const EXPECTED: Record<'STAFF' | 'DOCTOR' | 'ADMIN' | 'ENGINEER', number[]> = {
+  //         schedule handoffs guardrails glasses patients users settings rotas evaluations
+  STAFF:    [200,     200,     200,       200,    200,     403,  403,     403,  403],
+  DOCTOR:   [200,     403,     403,       403,    403,     403,  403,     403,  403],
+  ADMIN:    [200,     200,     200,       200,    200,     200,  200,     200,  403],
+  ENGINEER: [403,     403,     403,       403,    403,     403,  403,     403,  200],
 };
 
 describe('each staff role against the staff routes', () => {
@@ -71,6 +74,7 @@ describe('each staff role against the staff routes', () => {
     ['STAFF', STAFF],
     ['DOCTOR', AYESHA],
     ['ADMIN', ADMIN],
+    ['ENGINEER', ENGINEER],
   ] as const)('%s', async (role, email) => {
     const browser = await staffLogin(t, email);
     const got: number[] = [];

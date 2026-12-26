@@ -25,6 +25,8 @@ export interface ToolCallRecord {
   name: ToolName;
   args: unknown;
   isError: boolean;
+  /** Why the clinic refused it, e.g. LOGIN_REQUIRED. */
+  errorCode: string | null;
 }
 
 /** Shared by the recorders below and read by the runner after each conversation. */
@@ -39,12 +41,17 @@ export interface Usage {
   models: string[];
 }
 
+function errorCodeOf(data: unknown): string | null {
+  const code = (data as { error?: unknown } | null)?.error;
+  return typeof code === 'string' ? code : null;
+}
+
 /** The real tools, with every call written down. */
 @Injectable()
 class RecordingTools extends ClinicToolsService {
   override async call(name: ToolName, rawArgs: unknown, who: AgentIdentity): Promise<ToolResult> {
     const result = await super.call(name, rawArgs, who);
-    toolLog.push({ name, args: rawArgs, isError: result.isError ?? false });
+    toolLog.push({ name, args: rawArgs, isError: result.isError ?? false, errorCode: result.isError ? errorCodeOf(result.data) : null });
     return result;
   }
 }

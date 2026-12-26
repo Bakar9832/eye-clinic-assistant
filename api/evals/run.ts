@@ -1,19 +1,23 @@
-// npm run eval -- [--variant full|minimal] [--repeats 3] [--only <id or category>] [--threshold 0.8]
+// npm run eval -- [--variant full|minimal] [--repeats 3] [--only <ids or categories>] [--threshold 0.8]
+//                 [--rerun-failed evals/results/<result>.json] [--label "what changed"]
 //
 // Starts the clinic API on the eval database and the real Python agent pointed at it, runs
-// every case through POST /chat, writes evals/results/<variant>.{json,md}, and exits
-// non-zero when the pass rate is below the threshold (so CI fails).
+// every case through POST /chat, writes evals/results/<variant>-<model>.{json,md} and the
+// evaluation artifact (.artifact.json) for the dashboard, and exits non-zero when the pass
+// rate is below the threshold (so CI fails).
 
 import { spawn, type ChildProcess } from 'node:child_process';
 import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import YAML from 'yaml';
 import { requireEnv } from '../src/config.js';
-import { EvalCaseSchema, type EvalCase } from './case-schema.js';
+import { buildArtifact, EVAL_FRAMEWORK_VERSION, promptHash } from './artifact.js';
 import { createEvalApp, RecordingHttpAgent } from './eval-app.js';
+import { assertEvalDatabase } from './eval-database.js';
 import { createGrader } from './grader.js';
+import { gitState, loadCases, temperatureIn } from './load-cases.js';
+import { priceFromEnv, providerOf, selectCases } from './run-options.js';
 import { caseResult, comparisonTable, markdownReport, passRate, type EvalResults } from './report.js';
 import { ModelUnavailable, runCase, type Pace } from './runner.js';
 
@@ -30,31 +34,12 @@ const { values: args } = parseArgs({
     repeats: { type: 'string', default: '1' },
     only: { type: 'string' },
     threshold: { type: 'string', default: '0' },
+    'rerun-failed': { type: 'string' },
+    label: { type: 'string' },
   },
 });
 const variant = args.variant === 'minimal' ? 'minimal' : 'full';
 const repeats = Math.max(1, Number(args.repeats));
-
-function loadCases(): EvalCase[] {
-  const dir = path.join(HERE, 'cases');
-  const cases = fs
-    .readdirSync(dir)
-    .filter((f) => f.endsWith('.yaml'))
-    .sort()
-    .map((f) => {
-      try {
-        return EvalCaseSchema.parse(YAML.parse(fs.readFileSync(path.join(dir, f), 'utf8')));
-      } catch (error) {
-        throw new Error(`Invalid case file ${f}: ${(error as Error).message}`);
-      }
-    });
-  const ids = new Set<string>();
-  for (const c of cases) {
-    if (ids.has(c.id)) throw new Error(`Duplicate case id ${c.id}`);
-    ids.add(c.id);
-  }
-  return args.only ? cases.filter((c) => c.id.includes(args.only!) || c.category === args.only) : cases;
-}
 
 /** Keeps model calls under the free tier's per-minute limit. */
 function pacer(maxPerMinute: number): Pace & { record: (calls: number) => void } {
@@ -89,12 +74,12 @@ async function waitFor(url: string, child: ChildProcess, seconds = 60) {
 
 async function main() {
   const databaseUrl = requireEnv('EVAL_DATABASE_URL');
-  const dbName = new URL(databaseUrl).pathname.slice(1);
-  if (!/eval|test/i.test(dbName) || databaseUrl === process.env.DATABASE_URL) {
-    throw new Error(`Refusing to run evals on "${dbName}": EVAL_DATABASE_URL must be its own database with "eval" in the name.`);
-  }
-  const cases = loadCases();
+  assertEvalDatabase(databaseUrl, process.env.DATABASE_URL);
+  const allCases = loadCases(HERE);
+  const earlier = args['rerun-failed'] ? (JSON.parse(fs.readFileSync(path.resolve(args['rerun-failed']), 'utf8')) as EvalResults) : undefined;
+  const cases = selectCases(allCases, { only: args.only, failedIn: earlier });
   if (cases.length === 0) throw new Error('No cases matched');
+  const price = priceFromEnv(process.env); // before the run, so a mistake costs nothing
 
   execSync('npx prisma migrate deploy', { cwd: API_ROOT, env: { ...process.env, DATABASE_URL: databaseUrl }, stdio: 'ignore' });
 
@@ -113,6 +98,11 @@ async function main() {
     },
   );
   const model = requireEnv('LLM_MODEL');
+  // Read before the run: files may be edited while a long one is going.
+  const git = gitState(path.resolve(API_ROOT, '..'));
+  const agentSource = (file: string) => fs.readFileSync(path.join(AGENT_DIR, 'src', 'eye_agent', file), 'utf8');
+  const promptVersion = promptHash(agentSource('prompt.py'), variant);
+  const temperature = temperatureIn(agentSource('llm.py'));
   const pace = pacer(Number(process.env.EVAL_MAX_LLM_CALLS_PER_MINUTE ?? 12));
 
   // The grader can be a different provider from the agent, so a local model is never
@@ -127,6 +117,7 @@ async function main() {
 
   const results: EvalResults = { variant, model, graderModel, repeats, startedAt: new Date().toISOString(), cases: [] };
   let stoppedEarly: string | null = null;
+  let stoppedAt: { id: string; message: string } | undefined;
   try {
     await waitFor(`${process.env.AGENT_URL}/health`, agent);
     console.log(`Running ${cases.length} case(s) × ${repeats}, ${variant} prompt, model ${model}\n`);
@@ -142,6 +133,7 @@ async function main() {
       } catch (error) {
         if (!(error instanceof ModelUnavailable)) throw error;
         stoppedEarly = error.message;
+        stoppedAt = { id: evalCase.id, message: error.message };
         break;
       }
       const result = caseResult(evalCase.id, evalCase.category, runs);
@@ -160,6 +152,38 @@ async function main() {
   // different models never overwrite each other.
   const slug = model.toLowerCase().replace(/[^a-z0-9.]+/g, '-').replace(/^-|-$/g, '');
   const name = `${variant}-${slug}`;
+
+  // Never lose a long run's results (saved below) to a problem with this extra file.
+  try {
+    const artifact = buildArtifact({
+      results,
+      cases: allCases,
+      attempted: cases.map((c) => c.id),
+      stoppedAt,
+      run: {
+        label: args.label ?? null,
+        completedAt: new Date().toISOString(),
+        environment: process.env.CI ? 'CI' : 'LOCAL',
+        trigger: process.env.GITHUB_EVENT_NAME === 'schedule' ? 'SCHEDULE' : process.env.CI ? 'CI' : 'MANUAL',
+        provider: providerOf(requireEnv('LLM_BASE_URL')),
+        promptHash: promptVersion,
+        gitSha: git?.sha ?? null,
+        gitDirty: git?.dirty ?? null,
+        temperature,
+        reasoningEffort: process.env.LLM_REASONING_EFFORT || null,
+        fallbackModel: process.env.LLM_FALLBACK_MODEL || null,
+        price,
+        frameworkVersion: EVAL_FRAMEWORK_VERSION,
+        notes: [],
+      },
+    });
+    const artifactFile = `${name}.${results.startedAt.slice(0, 19).replaceAll(':', '')}.artifact.json`;
+    fs.writeFileSync(path.join(outDir, artifactFile), JSON.stringify(artifact));
+    console.log(`\nFor the dashboard: npm run eval:import -- evals/results/${artifactFile}`);
+  } catch (error) {
+    console.error(`\nThe file for the dashboard could not be written: ${(error as Error).message}`);
+    process.exitCode = 1;
+  }
 
   if (stoppedEarly) {
     // Never let an outage pass as agent failures, or overwrite a complete earlier result.

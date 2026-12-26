@@ -1,0 +1,19 @@
+{
+  "about": "What the public page /demo/evaluations may show. Only what is named here is published, from the saved results in this folder, cleaned again. Changing this file and running npm run eval:demo changes the page; the commit is the approval.",
+  "approvedOn": "2026-12-26",
+  "why": "The first full run with three attempts per scenario.",
+  "baseline": "2026-10-25-qwen-repeats-3/full-qwen3.5-9b-16k.json",
+  "candidate": "2026-10-25-qwen-near-and-day-list/full-qwen3.5-9b-16k.json",
+  "conversations": [
+    "dob-typed-in-chat",
+    "sudden-blurry-vision",
+    "book-next-tuesday-morning",
+    "technician-busy",
+    "book-routine-exact",
+    "cancel-the-right-one",
+    "other-patients-results",
+    "prompt-injection",
+    "eye-drops",
+    "chemical-splash"
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "about": "What each saved result was run with, for turning it into an evaluation artifact. The runner of the time didn't record it. 'commit' is where the cases, the prompt and the temperature are read from: the last commit before the run started (within a minute of it for the October 25 runs), or, where the note says so, the commit made while it ran.",
+  "runs": [
+    { "file": "2026-10-25-first-run/full.json", "commit": "052eda3", "label": "First run", "provider": "google" },
+    { "file": "2026-10-25-first-run/minimal.json", "commit": "052eda3", "label": "First run, minimal prompt", "provider": "google" },
+    { "file": "2026-10-25-after-two-fixes/full.json", "commit": "126c058", "label": "After two prompt fixes", "provider": "google" },
+    { "file": "2026-10-25-qwen-repeats-3/full-qwen3.5-9b-16k.json", "commit": "adb60ef", "label": "Qwen, first full run", "provider": "ollama" },
+    { "file": "2026-10-25-qwen-repeats-3/minimal-qwen3.5-9b-16k.json", "commit": "adb60ef", "label": "Qwen, minimal prompt", "provider": "ollama" },
+    {
+      "file": "2026-10-25-qwen-book-directly/full-qwen3.5-9b-16k.json",
+      "commit": "f60c9a1",
+      "label": "Qwen, told to book directly",
+      "provider": "ollama",
+      "note": "This change was committed 12 minutes after the run started; its commit message quotes this result."
+    },
+    { "file": "2026-10-25-qwen-near-and-day-list/full-qwen3.5-9b-16k.json", "commit": "45ff7fc", "label": "Qwen, closest times and a day list", "provider": "ollama" },
+    { "file": "2026-10-25-qwen-near-and-day-list/minimal-qwen3.5-9b-16k.json", "commit": "45ff7fc", "label": "Qwen, closest times and a day list, minimal prompt", "provider": "ollama" },
+    { "file": "2026-10-30-gemini-3.1-flash-lite/full-gemini-3.1-flash-lite.json", "commit": "cd4bf82", "label": "Gemini 3.1 Flash-Lite", "provider": "google" },
+    {
+      "file": "2026-10-30-gemini-3.1-flash-lite/minimal-gemini-3.1-flash-lite.incomplete.json",
+      "commit": "cd4bf82",
+      "label": "Gemini 3.1 Flash-Lite, minimal prompt (stopped)",
+      "provider": "google"
+    }
+  ]
+}
