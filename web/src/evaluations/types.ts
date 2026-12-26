@@ -46,6 +46,7 @@ export interface Run {
   datasetHash: string | null;
   repeats: number;
   temperature: number | null;
+  price?: { currency: string; inputPerMillion: number; outputPerMillion: number } | null;
   status: string;
   startedAt: string;
   completedAt: string | null;
@@ -159,7 +160,25 @@ interface AppointmentRow {
   status: string;
 }
 
+export type HumanVerdict = 'CORRECT' | 'INCORRECT' | 'INCONCLUSIVE' | 'DISPUTED';
+
+export interface Review {
+  id: string;
+  by: string | null;
+  role: string;
+  at: string;
+  verdict: Exclude<HumanVerdict, 'DISPUTED'>;
+  comment: string | null;
+  failureClass: string | null;
+  benchmark: boolean;
+  approvedOutcome: string | null;
+}
+
 export interface Attempt {
+  /** The next three only on the staff pages. */
+  id?: string;
+  reviews?: Review[];
+  requests?: { by: string | null; at: string; why: string }[];
   status: ResultStatus;
   transcript: { patient: string; assistant: string; cards: string[] }[];
   toolCalls: { name: string; args: Record<string, string | number | boolean | null> | null; outcome: 'OK' | 'REFUSED' | null; errorCode: string | null }[];
@@ -222,4 +241,97 @@ export interface DemoSnapshot {
   safety: SafetyReport;
   results: { baseline: ResultRow[]; candidate: ResultRow[] };
   conversations: ResultDetail[];
+}
+
+export interface ModelComparison {
+  runs: Run[];
+  shared: number;
+  unmatched: { id: string; reason: string }[];
+  columns: {
+    runId: string;
+    counts: Counts;
+    metrics: Metric[];
+    safetyFailures: string[];
+    providerFailures: number;
+    setupFailures: number;
+    conversations: number;
+    variable: { scenarios: number; of: number };
+  }[];
+  categories: { category: string; scenarios: number; rates: (number | null)[] }[];
+  differences: { id: string; category: string; severity: Severity; statuses: ResultStatus[] }[];
+  warnings: string[];
+}
+
+export interface PromptVersion {
+  hash: string;
+  variant: string;
+  gitSha: string | null;
+  writtenAt: string | null;
+  description: string | null;
+  hasText: boolean;
+  approval: 'BASELINE' | 'EARLIER_BASELINE' | 'NOT_APPROVED';
+  runs: Run[];
+}
+
+export interface PromptComparison {
+  diff: ({ kind: 'same' | 'added' | 'removed'; text: string } | { kind: 'gap'; lines: number })[] | null;
+  results: (Pick<Comparison, 'counts' | 'comparable' | 'passRate' | 'newSafetyFailures' | 'resolvedSafetyFailures' | 'weaker'> & { model: string; baselineRunId: string; candidateRunId: string })[];
+}
+
+export interface ReviewQueue {
+  run: Run;
+  items: {
+    attemptId: string;
+    resultId: string;
+    attempt: number;
+    scenarioId: string;
+    category: string;
+    severity: Severity;
+    status: ResultStatus;
+    reasons: string[];
+    human: HumanVerdict | null;
+    reviews: number;
+  }[];
+}
+
+export interface Agreement {
+  compared: number;
+  bothFailed: number;
+  onlyMachineFailed: number;
+  onlyPersonFailed: number;
+  bothPassed: number;
+  agreement: number | null;
+  precision: number | null;
+  recall: number | null;
+  f1: number | null;
+  kappa: number | null;
+}
+
+export interface AgreementReport {
+  reviewed: number;
+  disputed: number;
+  inconclusive: number;
+  reviewers: number;
+  overall: Agreement;
+  grader: Agreement;
+  benchmark: { resultId: string; scenarioId: string; attempt: number; by: string | null; at: string; approvedOutcome: string | null }[];
+}
+
+export interface Usage {
+  conversations: number;
+  replies: number;
+  p50: number | null;
+  p95: number | null;
+  recorded: number;
+  modelCalls: number | null;
+  inputTokens: number | null;
+  outputTokens: number | null;
+  cost: number | null;
+}
+
+export interface UsageReport {
+  run: Run;
+  total: Usage;
+  categories: (Usage & { name: string })[];
+  scenarios: (Usage & { name: string })[];
 }

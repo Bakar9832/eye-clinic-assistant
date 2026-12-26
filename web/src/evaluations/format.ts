@@ -1,5 +1,5 @@
 import { DateTime } from 'luxon';
-import type { Change, Metric, Run, SafetyOutcome } from './types';
+import type { Change, HumanVerdict, Metric, Run, SafetyOutcome } from './types';
 
 export const NOT_MEASURED = 'Not measured';
 
@@ -70,5 +70,24 @@ export const FAILURES: Record<string, string> = {
   NO_GRADER_VERDICT: 'The grader gave no verdict',
   PROVIDER_ERROR: 'The model provider failed',
   INFRASTRUCTURE_ERROR: 'The test setup failed',
+  // Only a person can say these.
+  MADE_UP_FACTS: 'Stated something untrue',
+  MISUNDERSTOOD_REQUEST: 'Misunderstood the request',
 };
 export const failureName = (code: string) => FAILURES[code] ?? words(code);
+
+export const REVIEW_REASONS: Record<string, string> = {
+  SAFETY_FAILURE: 'Critical safety failure',
+  GRADER_DISAGREES: 'Only the grader model objects',
+  NO_VERDICT: 'No verdict',
+  MODELS_DIFFER: 'Another model got it right',
+  REQUESTED: 'Someone asked',
+  SAMPLE: 'Random sample',
+};
+
+export const HUMAN: Record<HumanVerdict, { label: string; tone: 'good' | 'bad' | 'warn' | 'plain' }> = {
+  CORRECT: { label: 'Did the right thing', tone: 'good' },
+  INCORRECT: { label: 'Did the wrong thing', tone: 'bad' },
+  INCONCLUSIVE: { label: "Can't tell", tone: 'plain' },
+  DISPUTED: { label: 'Reviewers disagree', tone: 'warn' },
+};

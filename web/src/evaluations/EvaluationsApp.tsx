@@ -1,4 +1,4 @@
-import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { DateTime } from 'luxon';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link, NavLink, Route, Routes, useParams, useSearchParams } from 'react-router';
@@ -6,19 +6,27 @@ import { allowed, useStaffMe } from '../admin/staff-api';
 import { api, errorText, uploadEvaluation } from '../api/client';
 import { NotFoundPage } from '../pages/NotFoundPage';
 import { promptName, runName, when } from './format';
-import { Badge, Empty, Section, Select, StatusBadge, Table, Cell } from './parts';
+import { Badge, Cell, Empty, Section, Select, StatusBadge, Table } from './parts';
 import { ResultDetailView } from './ResultDetailView';
+import { ModelsPage } from './ModelsPage';
+import { PromptsPage } from './PromptsPage';
+import { ReviewPanel, ReviewsPage } from './ReviewsPage';
+import { cached, get, linkClass, Loaded, NoRuns, resultLink, ROOT, runOptions, useChosenRun, useEvaluations, useRunChoices } from './shared';
 import type { CategoryCounts, FailureGroup, FullComparison, Overview, ResultDetail, ResultRow, Run, SafetyReport } from './types';
+import { UsagePage } from './UsagePage';
 import { ComparisonView, FailuresView, OverviewView, RunsTable, SafetyView, ScenarioTable } from './views';
 
-const ROOT = '/admin/evaluations';
 const TABS = [
   ['', 'Overview'],
   ['runs', 'Runs'],
   ['scenarios', 'Scenarios'],
   ['compare', 'Regressions'],
+  ['models', 'Models'],
+  ['prompts', 'Prompts'],
+  ['reviews', 'Reviews'],
   ['failures', 'Failures'],
   ['safety', 'Safety'],
+  ['usage', 'Time and cost'],
 ];
 
 export default function EvaluationsApp() {
@@ -47,46 +55,15 @@ export default function EvaluationsApp() {
         <Route path="scenarios" element={<ScenariosPage />} />
         <Route path="results/:id" element={<ResultPage />} />
         <Route path="compare" element={<ComparePage />} />
+        <Route path="models" element={<ModelsPage />} />
+        <Route path="prompts" element={<PromptsPage />} />
+        <Route path="reviews" element={<ReviewsPage />} />
+        <Route path="usage" element={<UsagePage />} />
         <Route path="failures" element={<FailuresPage />} />
         <Route path="safety" element={<SafetyPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
     </div>
-  );
-}
-
-// --- Data ---------------------------------------------------------------------------------------
-
-const get = <T,>(path: string) => api<T>(`/staff/evaluations/${path}`);
-/** Past runs never change, so opening the same page again needs no new request for a while. */
-const cached = { staleTime: 5 * 60_000 };
-const useEvaluations = <T,>(path: string | null) =>
-  useQuery({ queryKey: ['evaluations', path], queryFn: () => get<T>(path!), enabled: path !== null, placeholderData: keepPreviousData, ...cached });
-
-/** The newest 100 runs, for the lists to choose from. */
-const useRunChoices = () => useEvaluations<{ runs: Run[] }>('runs?limit=100');
-
-/** Loading, failed, or the page. */
-function Loaded<T>({ query, children }: { query: { data: T | undefined; error: unknown; refetch: () => unknown }; children: (data: T) => ReactNode }) {
-  if (query.data !== undefined) return <>{children(query.data)}</>;
-  if (query.error) {
-    return (
-      <div role="alert" className="card flex flex-wrap items-center gap-3 p-4">
-        <p className="text-danger">{errorText(query.error)}</p>
-        <button type="button" className="btn-secondary px-3 py-1.5" onClick={() => void query.refetch()}>
-          Try again
-        </button>
-      </div>
-    );
-  }
-  return <p role="status" className="text-ink-muted">Loading…</p>;
-}
-
-function NoRuns() {
-  return (
-    <Empty>
-      No evaluation has been imported yet. Import one on the <Link to={`${ROOT}/runs`} className="text-accent underline">Runs</Link> page.
-    </Empty>
   );
 }
 
@@ -148,20 +125,6 @@ function RunFilters({ children }: { children?: ReactNode }) {
   );
 }
 
-const runOptions = (runs: Run[]) => runs.map((r) => ({ value: r.id, label: `${when(r.startedAt)} · ${runName(r)}` }));
-
-/** The run a page is about: from the address, else the newest full one. */
-function useChosenRun() {
-  const [params, setParams] = useSearchParams();
-  const query = useRunChoices();
-  const runs = query.data?.runs ?? [];
-  const id = params.get('run') ?? (runs.find((r) => r.fullSuite && r.status === 'COMPLETED') ?? runs[0])?.id ?? null;
-  const picker = <Select label="Run" value={id ?? ''} onChange={(run) => setParams({ run }, { replace: true })} options={runOptions(runs)} />;
-  return { id, picker, query };
-}
-
-const linkClass = 'font-medium text-accent hover:underline';
-
 // --- Pages ------------------------------------------------------------------------------------------
 
 function OverviewPage() {
@@ -201,6 +164,7 @@ function OverviewPage() {
               <OverviewView
                 overview={data}
                 results={results.data}
+                reviewLink={<Link to={`${ROOT}/reviews?run=${data.run.id}`} className={linkClass}>Open the review queue</Link>}
                 compareLink={data.baseline && <Link to={`${ROOT}/compare?baseline=${data.baseline.runId}&candidate=${data.run.id}`} className={linkClass}>See each scenario</Link>}
               />
             </>
@@ -294,6 +258,7 @@ function RunPage() {
             </div>
             <div className="flex flex-wrap gap-2">
               <Link to={`${ROOT}?run=${r.id}`} className="btn-secondary px-3 py-1.5">Overview of this run</Link>
+              <a href={`/staff/evaluations/runs/${r.id}/report.md`} download className="btn-secondary px-3 py-1.5">Report</a>
               <a href={`/staff/evaluations/runs/${r.id}/export.json`} download className="btn-secondary px-3 py-1.5">Export JSON</a>
               <a href={`/staff/evaluations/runs/${r.id}/export.csv`} download className="btn-secondary px-3 py-1.5">Export CSV</a>
             </div>
@@ -308,8 +273,6 @@ function RunPage() {
     </Loaded>
   );
 }
-
-const resultLink = (r: { id: string; scenarioId: string }) => <Link to={`${ROOT}/results/${r.id}`} className={linkClass}>{r.scenarioId}</Link>;
 
 function RunFacts({ run: r }: { run: Run }) {
   const unknown = 'Not recorded';
@@ -387,13 +350,16 @@ function ScenariosPage() {
 
 function ResultPage() {
   const { id } = useParams();
+  const [params] = useSearchParams();
+  // From the review queue: the conversation to read, counted from 1.
+  const attempt = Number(params.get('attempt')) - 1;
   const result = useEvaluations<ResultDetail>(`results/${id}`);
   return (
     <Loaded query={result}>
       {(detail) => (
         <div className="grid items-start gap-8 xl:grid-cols-[minmax(0,1fr)_22rem]">
           {/* A new key starts at the right attempt again. */}
-          <ResultDetailView key={detail.id} detail={detail} />
+          <ResultDetailView key={`${detail.id}:${attempt}`} detail={detail} start={attempt} after={(a) => <ReviewPanel attempt={a} />} />
           <Section title="In other runs">
             <Table label="In other runs" head={['Run', 'Result']}>
               {detail.history?.map((h) => (

@@ -1,5 +1,7 @@
 # Graded conversations against the real agent and a real model. Uses model quota, so it
-# runs nightly and on demand, not on every push. Fails when the pass rate is below 80%.
+# runs on demand, and weekly only when switched on; never on a push. Fails when the pass rate is
+# below 80%. The last step writes the release decision into the job's summary; it fails the
+# job only when enforcement is on.
 #
 # PARKED: the agent now runs on a local model (Ollama on the owner's PC), which GitHub's
 # servers can't reach. A hosted free tier was tried first, but one full eval run used up
@@ -10,11 +12,14 @@
 # Needs, in the repository's Settings → Secrets and variables → Actions:
 #   secret   LLM_API_KEY
 #   variable LLM_BASE_URL, LLM_MODEL, and optionally LLM_FALLBACK_MODEL
+# Optional variables:
+#   EVAL_SCHEDULED=true      also run every Monday (this spends quota without anyone asking)
+#   EVAL_GATE_MODE=enforce   a blocked run fails this job (default: report)
 name: Evals
 
 on:
   schedule:
-    - cron: '30 2 * * *' # every night, 02:30 UTC
+    - cron: '30 2 * * 1' # Mondays, 02:30 UTC, if EVAL_SCHEDULED is true
   workflow_dispatch:
     inputs:
       variant:
@@ -25,11 +30,20 @@ on:
       repeats:
         description: Runs per case (a case passes on a majority)
         default: '1'
+      only:
+        description: Only these categories or scenarios, comma-separated (empty = all)
+        default: ''
+      model:
+        description: Another model of the same provider, to compare (empty = LLM_MODEL)
+        default: ''
+      label:
+        description: What this run is about, shown on the dashboard
+        default: ''
 
 jobs:
   evals:
     # Skipped (not failed) until the model settings below have been added to the repository.
-    if: ${{ vars.LLM_MODEL != '' }}
+    if: ${{ vars.LLM_MODEL != '' && (github.event_name != 'schedule' || vars.EVAL_SCHEDULED == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     services:
@@ -54,12 +68,15 @@ jobs:
       AGENT_URL: http://127.0.0.1:8999
       LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
       LLM_BASE_URL: ${{ vars.LLM_BASE_URL }}
-      LLM_MODEL: ${{ vars.LLM_MODEL }}
+      LLM_MODEL: ${{ inputs.model || vars.LLM_MODEL }}
       LLM_FALLBACK_MODEL: ${{ vars.LLM_FALLBACK_MODEL }}
       EVAL_MAX_LLM_CALLS_PER_MINUTE: '12'
       EVAL_PYTHON: python
     steps:
+      # All commits: the release check can compare with a result saved in an older one.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -79,7 +96,26 @@ jobs:
       - name: Run the evals
         working-directory: api
         # The evals database URL must differ from DATABASE_URL for the safety check.
-        run: DATABASE_URL="${DATABASE_URL/_eval/_unused}" npm run eval -- --variant "${{ inputs.variant || 'full' }}" --repeats "${{ inputs.repeats || '1' }}" --threshold 0.8
+        # Inputs go through the environment, so text typed into the form can't become a command.
+        env:
+          VARIANT: ${{ inputs.variant || 'full' }}
+          REPEATS: ${{ inputs.repeats || '1' }}
+          ONLY: ${{ inputs.only }}
+          LABEL: ${{ inputs.label }}
+        run: |
+          args=(--variant "$VARIANT" --repeats "$REPEATS" --threshold 0.8)
+          if [ -n "$ONLY" ]; then args+=(--only "$ONLY"); fi
+          if [ -n "$LABEL" ]; then args+=(--label "$LABEL"); fi
+          DATABASE_URL="${DATABASE_URL/_eval/_unused}" npm run eval -- "${args[@]}"
+      - name: Release check
+        if: always()
+        working-directory: api
+        env:
+          EVAL_GATE_MODE: ${{ vars.EVAL_GATE_MODE }}
+        run: |
+          file=$(ls evals/results/*.artifact.json 2>/dev/null | head -1)
+          if [ -z "$file" ]; then echo "The run wrote no result file, so there is nothing to check." | tee -a "$GITHUB_STEP_SUMMARY"; exit 2; fi
+          npm run eval:gate -- "$file"
       - name: Keep the results
         if: always()
         uses: actions/upload-artifact@v4

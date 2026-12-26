@@ -54,7 +54,7 @@ const EXPECTED: Record<Role, Permission[]> = {
   // and not a care plan's link: an admin sees only whether a plan was sent and opened.
   ADMIN: [] as Permission[],
   // How well the assistant works, and nothing about the clinic or its patients.
-  ENGINEER: ['account.self', 'evaluation.view', 'evaluation.manage'],
+  ENGINEER: ['account.self', 'evaluation.view', 'evaluation.manage', 'evaluation.review'],
 };
 EXPECTED.ADMIN = [
   ...EXPECTED.STAFF.filter((p) => p !== 'careplan.share_link'),
@@ -91,7 +91,7 @@ describe('permission map (one place for who may do what)', () => {
   });
 
   it('only an ENGINEER sees the evaluations, not even an ADMIN', () => {
-    for (const p of ['evaluation.view', 'evaluation.manage'] as const) expect(ROLES.filter((r) => can(r, p))).toEqual(['ENGINEER']);
+    for (const p of ['evaluation.view', 'evaluation.manage', 'evaluation.review'] as const) expect(ROLES.filter((r) => can(r, p))).toEqual(['ENGINEER']);
   });
 
   // The doctor records outcomes; the admin's "everything" is clinic administration,
