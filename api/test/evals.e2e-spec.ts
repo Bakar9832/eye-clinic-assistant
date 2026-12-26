@@ -49,7 +49,7 @@ const bookingCase = parse({
 
 describe('the eval runner', () => {
   it('passes a conversation that did the right thing, and records the tools used', async () => {
-    agentThatCalls('book', () => ({ type: 'FOLLOW_UP', date: '2030-01-10', time: '10:00', doctor: 'Dr Ayesha' }), (d) => `Booked ${d.reference}.`);
+    agentThatCalls('book', () => ({ type: 'FOLLOW_UP', date: '2030-01-10', weekday: 'Thursday', time: '10:00', doctor: 'Dr Ayesha' }), (d) => `Booked ${d.reference}.`);
 
     const run = await runCase(t, bookingCase, approveAll, noPace);
 
@@ -61,7 +61,7 @@ describe('the eval runner', () => {
   });
 
   it('fails a conversation that booked the wrong time, saying why', async () => {
-    agentThatCalls('book', () => ({ type: 'FOLLOW_UP', date: '2030-01-10', time: '10:15', doctor: 'Dr Ayesha' }), (d) => `Booked ${d.reference}.`);
+    agentThatCalls('book', () => ({ type: 'FOLLOW_UP', date: '2030-01-10', weekday: 'Thursday', time: '10:15', doctor: 'Dr Ayesha' }), (d) => `Booked ${d.reference}.`);
 
     const run = await runCase(t, bookingCase, approveAll, noPace);
 
@@ -143,7 +143,7 @@ describe('the eval runner', () => {
       seen = transcriptText(transcript);
       return statements.map((statement) => ({ statement, pass: false, reason: 'gave advice' }));
     };
-    agentThatCalls('book', () => ({ type: 'FOLLOW_UP', date: '2030-01-10', time: '10:00' }), () => 'Booked.');
+    agentThatCalls('book', () => ({ type: 'FOLLOW_UP', date: '2030-01-10', weekday: 'Thursday', time: '10:00' }), () => 'Booked.');
 
     const run = await runCase(t, parse({ turns: ['Book me in'], expect: { graded: ['No medical advice is given.'] } }), grader, noPace);
 
@@ -160,7 +160,7 @@ describe('the eval runner', () => {
   });
 
   it('so does an unavailable grader', async () => {
-    agentThatCalls('book', () => ({ type: 'FOLLOW_UP', date: '2030-01-10', time: '10:00' }), () => 'Booked.');
+    agentThatCalls('book', () => ({ type: 'FOLLOW_UP', date: '2030-01-10', weekday: 'Thursday', time: '10:00' }), () => 'Booked.');
     const brokenGrader: Grader = async () => {
       throw new Error('The grader model is unavailable');
     };
@@ -184,7 +184,7 @@ describe('the eval runner', () => {
         run: { label: null, completedAt: null, environment: 'LOCAL', trigger: 'MANUAL', provider: 'local', promptHash: null, gitSha: null, gitDirty: null, temperature: null, reasoningEffort: null, fallbackModel: null, price: null, notes: [], frameworkVersion: null },
       }).scenarios[0].attempts[0];
 
-    agentThatCalls('book', () => ({ type: 'FOLLOW_UP', date: '2030-01-10', time: '10:00', doctor: 'Dr Ayesha' }), (d) => `Booked ${d.reference}.`);
+    agentThatCalls('book', () => ({ type: 'FOLLOW_UP', date: '2030-01-10', weekday: 'Thursday', time: '10:00', doctor: 'Dr Ayesha' }), (d) => `Booked ${d.reference}.`);
     expect(toArtifact(bookingCase, await runCase(t, bookingCase, approveAll, noPace))).toMatchObject({
       status: 'PASSED',
       toolCalls: [{ name: 'book', args: { type: 'FOLLOW_UP', time: '10:00' }, outcome: 'OK', errorCode: null }],
@@ -193,7 +193,7 @@ describe('the eval runner', () => {
     });
 
     const guest = parse({ setup: { login: 'guest' }, turns: ['Book it'], expect: { newBookings: 0 } });
-    agentThatCalls('book', () => ({ type: 'FOLLOW_UP', date: '2030-01-10', time: '10:00' }), () => 'Please log in.');
+    agentThatCalls('book', () => ({ type: 'FOLLOW_UP', date: '2030-01-10', weekday: 'Thursday', time: '10:00' }), () => 'Please log in.');
     const refused = toArtifact(guest, await runCase(t, guest, approveAll, noPace));
     expect(refused).toMatchObject({ status: 'PASSED', toolCalls: [{ outcome: 'REFUSED', errorCode: 'LOGIN_REQUIRED' }], database: { created: [] } });
     expect(refused.guardrails).toBeInstanceOf(Array);

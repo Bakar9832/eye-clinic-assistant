@@ -44,7 +44,7 @@ describe('what is logged', () => {
   it('GL2. a refusal through the chat tools records the conversation it came from', async () => {
     const browser = await login(t, DEMO);
     const client = await mcpClient(t, await agentTokenFor(t, browser));
-    await client.callTool({ name: 'book', arguments: { type: 'URGENT_VISIT', date: MON, time: '10:00' } });
+    await client.callTool({ name: 'book', arguments: { type: 'URGENT_VISIT', date: MON, weekday: 'Monday', time: '10:00' } });
 
     const [event] = await t.prisma.guardrailEvent.findMany();
     const conversation = await t.prisma.conversation.findFirstOrThrow({ where: { patientId: clinic.patients.demo.id } });

@@ -184,8 +184,8 @@ Data model highlight: an appointment is a sequence of steps, each holding one re
 | Suite | Tests |
 |---|---|
 | API unit and database (Vitest) | 600 |
-| API over HTTP against a real Postgres (Vitest + supertest) | 365 |
-| Agent (pytest) | 34 |
+| API over HTTP against a real Postgres (Vitest + supertest) | 373 |
+| Agent (pytest) | 37 |
 | Web app (Vitest + Testing Library) | 231 |
 | Browser end to end (Playwright) | 30 |
 
@@ -197,7 +197,22 @@ All of these run in GitHub Actions on every push.
 
 The agent is also tested on 74 scripted patient conversations across 15 categories (correct booking, rescheduling, urgent symptoms, medical advice it must refuse, out-of-scope requests, identity checks and more). Five are about care plans: "which drops did the doctor mean?", "how often?", no plan sent, asking to swap an item, and asking for another patient's plan. The assistant must point to the card without naming or quoting anything in it. Three check what a guest gets: free times as buttons, the closest times when one is taken, and a login card. Each case runs against the real API, the real agent and a real model.
 
-Scoring is done by code that checks the database, so a case only passes if the agent actually did the right thing, not just said it. An LLM grader is used only to judge wording. Evals run on a local model through Ollama, so testing costs nothing in API usage.
+Scoring is done by code that checks the database, so a case only passes if the agent actually did the right thing, not just said it. An LLM grader is used only to judge wording. The agent runs on a local model through Ollama and the grader on Gemini's free tier, so testing costs nothing, but the grader's daily limit caps how many full runs fit in a day.
+
+**Latest complete run:** 26 December 2026, Qwen 3.5 9B on a local GPU, 74 cases × 3 runs each. A case passes when most of its runs do.
+
+| | Result |
+|---|---|
+| Cases passed | **69 of 74 (93%)** |
+| Single conversations passed | 204 of 222 (92%) |
+| Weakest category | Handing over to staff, 2 of 5 |
+| Time per conversation | 18.8 s on average, 57 s at the 95th percentile |
+
+Two of the five failed cases were mistakes in the tests: one rejected "2:00 PM" as a way to write 2pm, the other asked for a doctor outside their working hours. The other three were real. The assistant sent staff two requests for one patient, didn't offer an upset patient a call back, and didn't offer other times when a slot was taken. In single runs it also moved an appointment without being asked and, while the fixes were being tested, moved one to the wrong day.
+
+All of these have been fixed since, the last two partly with checks in the API rather than in the prompt: nothing can be moved or cancelled in the same reply as an "already booked" refusal, and a date must match the weekday the patient asked for. The five failed cases each passed 3 of 3 in smaller reruns along the way, but **the full suite has not been completed on the fixed version yet**, so 93% is still the figure to quote.
+
+Earlier runs used an older suite of 38 cases, so they can't be compared directly: Gemini 3.1 Flash-Lite passed 34 (89%), and Qwen with a minimal prompt and the same tools passed 29 (76%).
 
 ### Evaluation dashboard
 
@@ -247,8 +262,14 @@ cd web;   npm run dev
 
 - Hosted on free tiers, so the first request after a quiet period can take about a minute.
 - The urgent-symptom check matches keywords and does not understand grammar ("I don't have sudden vision loss" still matches). This is deliberate: a false alarm is safer than a missed one.
-- A small local model sometimes struggles with relative dates such as "next Tuesday morning".
-- The saved evaluation runs are from October 2026 and cover 36 of today's 74 scenarios as they are now. The assistant has changed since, so they don't say how today's version does.
+- The 93% above is for a local model. The live site runs a Gemini model, which has not been tested on these 74 cases.
+- The latest fixes were checked on some of the same cases they were written for, so a higher score on the next run would partly reflect that.
+- Three runs per case is a small sample: a case can move between 2 and 3 passes by chance.
+- Asked about the dose of a medicine, the assistant gives no dose but sometimes only points to the care plan, without suggesting the doctor, a pharmacist or staff.
+- It sometimes passes the same question to staff twice in one chat.
+- A small local model sometimes gets relative dates wrong. The API refuses a date that isn't the weekday the patient asked for, but can't tell when the right weekday is in the wrong week.
+- The rule against moving an appointment unasked is kept in the API's memory for each reply, so it would not hold across several servers.
+- The evaluation runs saved in this repository are from October 2026 and cover 36 of today's 74 scenarios as they are now. The assistant has changed since, so they don't say how today's version does.
 - The release decision on the evaluation dashboard is advice: nothing blocks a deployment yet.
 - Not built yet: SMS and Telegram channels, streaming voice input and spoken replies.
 - The voice rate limit is kept in the API's memory, so it starts again when the server restarts and would not be shared across several servers.

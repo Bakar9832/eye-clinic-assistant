@@ -55,6 +55,27 @@ def test_guardrail_rules_are_in_the_prompt():
     assert "never as a bulleted list" in prompt
 
 
+def test_rules_added_after_the_qwen_eval_run():
+    prompt = build_system_prompt(context())
+    # It moved an existing appointment to make room for a new one, unasked.
+    assert "Never move or cancel it in the same reply" in prompt
+    # The call back offer was lost inside a long paragraph.
+    assert "UPSET PATIENT: " in prompt
+
+
+def test_each_weekday_appears_once_per_week_list():
+    # One 14-day list had two Fridays in it, and Qwen moved a visit to the second.
+    prompt = build_system_prompt(context())  # Monday 2030-01-07
+    lines = {line.split(":")[0]: line for line in prompt.splitlines() if line.startswith("THE ")}
+    assert "Fri 2030-01-11" in lines["THE NEXT 7 DAYS"] and "2030-01-18" not in lines["THE NEXT 7 DAYS"]
+    assert lines["THE NEXT 7 DAYS"].count(",") == lines["THE WEEK AFTER THAT"].count(",") == 6
+    assert "Fri 2030-01-18" in lines["THE WEEK AFTER THAT"]
+
+
+def test_an_urgent_visit_request_waits_for_an_answer():
+    assert "Don't book another type in its place" in build_system_prompt(context())
+
+
 def test_prompt_asks_for_light_formatting_only():
     # The web renders light markdown (bold, lists); headings and tables would look heavy.
     assert "No headings, no tables." in build_system_prompt(context())

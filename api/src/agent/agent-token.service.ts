@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { Clock } from '../clock.js';
 import { requireEnv } from '../config.js';
 
@@ -15,6 +15,8 @@ export interface AgentIdentity {
   conversationId: string;
   /** For showing times in the viewer's own zone as well as clinic time. */
   viewerTimezone: string;
+  /** One id per token, so per chat turn: a new patient message gets a new one. */
+  turnId: string;
 }
 
 interface Payload extends AgentIdentity {
@@ -34,8 +36,8 @@ export class AgentTokenService {
 
   constructor(private readonly clock: Clock) {}
 
-  mint(identity: AgentIdentity): string {
-    const payload: Payload = { ...identity, exp: this.clock.now().getTime() + AGENT_TOKEN_MINUTES * 60_000 };
+  mint(identity: Omit<AgentIdentity, 'turnId'>): string {
+    const payload: Payload = { ...identity, turnId: randomUUID(), exp: this.clock.now().getTime() + AGENT_TOKEN_MINUTES * 60_000 };
     const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
     return `${body}.${this.sign(body)}`;
   }
@@ -58,8 +60,8 @@ export class AgentTokenService {
     }
     if (typeof payload.exp !== 'number' || payload.exp <= this.clock.now().getTime()) return null;
 
-    const { patientId, sessionId, conversationId, viewerTimezone } = payload;
-    return { patientId, sessionId, conversationId, viewerTimezone };
+    const { patientId, sessionId, conversationId, viewerTimezone, turnId } = payload;
+    return { patientId, sessionId, conversationId, viewerTimezone, turnId };
   }
 
   private sign(body: string) {
