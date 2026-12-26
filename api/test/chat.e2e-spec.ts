@@ -189,7 +189,7 @@ describe('the whole chain, with a scripted agent instead of an LLM', () => {
       const client = await mcpClient(t, turn.agentToken);
       const result = await client.callTool({
         name: 'book',
-        arguments: { type: 'FOLLOW_UP', date: '2030-01-07', time: '10:00', doctor: 'Dr Ayesha' },
+        arguments: { type: 'FOLLOW_UP', date: '2030-01-07', weekday: 'Monday', time: '10:00', doctor: 'Dr Ayesha' },
       });
       const data = toolData(result);
       const cards = ((result as { _meta?: { cards?: Card[] } })._meta?.cards ?? []) as Card[];
@@ -216,7 +216,7 @@ describe('C. Confirm on a booking offer: the click books, not the model', () => 
       const client = await mcpClient(t, turn.agentToken);
       const result = await client.callTool({
         name: 'propose_booking',
-        arguments: { type: 'FOLLOW_UP', date: '2030-01-07', time: '10:00', doctor: 'Dr Ayesha' },
+        arguments: { type: 'FOLLOW_UP', date: '2030-01-07', weekday: 'Monday', time: '10:00', doctor: 'Dr Ayesha' },
       });
       return { reply: '10:00 is free. Would you like to confirm it?', cards: ((result as { _meta?: { cards?: Card[] } })._meta?.cards ?? []) as Card[] };
     };

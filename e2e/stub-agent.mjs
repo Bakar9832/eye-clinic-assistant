@@ -41,7 +41,8 @@ async function respond({ messages, agentToken }) {
 
   const book = /book (\w+) on (\d{4}-\d{2}-\d{2}) at (\d{2}:\d{2})/i.exec(text);
   if (book) {
-    const { data, isError, cards } = await callTool(agentToken, 'book', { type: book[1].toUpperCase(), date: book[2], time: book[3] });
+    const weekday = new Intl.DateTimeFormat('en-GB', { weekday: 'long', timeZone: 'UTC' }).format(new Date(`${book[2]}T00:00:00Z`));
+    const { data, isError, cards } = await callTool(agentToken, 'book', { type: book[1].toUpperCase(), date: book[2], weekday, time: book[3] });
     if (isError) return { reply: reasonOf(data), cards: [] };
     return { reply: `Booked. Your reference is ${data.reference}.`, cards };
   }

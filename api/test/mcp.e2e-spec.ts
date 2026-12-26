@@ -128,7 +128,7 @@ describe('T3b. appointment types the model can choose from', () => {
 
   it('a code that is not one of them is refused and nothing is booked', async () => {
     const { client } = await asPatient();
-    const result = await call(client, 'book', { type: 'FOLLOWUP_VISIT', date: MON, time: '09:30' });
+    const result = await call(client, 'book', { type: 'FOLLOWUP_VISIT', date: MON, weekday: 'Monday', time: '09:30' });
 
     expect(result.isError).toBe(true);
     expect(await t.prisma.appointment.count()).toBe(0);
@@ -175,7 +175,7 @@ describe('T2. without login', () => {
     expect((await call(client, 'check_availability', { type: 'FOLLOW_UP', date_from: MON })).isError).toBe(false);
 
     for (const [name, args] of [
-      ['book', { type: 'FOLLOW_UP', date: MON, time: '09:00' }],
+      ['book', { type: 'FOLLOW_UP', date: MON, weekday: 'Monday', time: '09:00' }],
       ['get_my_appointments', {}],
       ['get_my_outcome', {}],
       ['get_offers', {}],
@@ -193,7 +193,7 @@ describe('T2. without login', () => {
 describe('booking through the agent', () => {
   it('T4. book creates the booking for the token\'s patient and returns a ticket card', async () => {
     const { client } = await asPatient();
-    const result = await call(client, 'book', { type: 'FOLLOW_UP', date: MON, time: '10:00', doctor: 'ayesha' });
+    const result = await call(client, 'book', { type: 'FOLLOW_UP', date: MON, weekday: 'Monday', time: '10:00', doctor: 'ayesha' });
 
     expect(result.isError).toBe(false);
     const data = toolData(result);
@@ -206,11 +206,11 @@ describe('booking through the agent', () => {
   it('G1. the book tool refuses an urgent visit and a service the clinic does not offer, with clear errors', async () => {
     const { client } = await asPatient();
 
-    const urgent = await call(client, 'book', { type: 'URGENT_VISIT', date: MON, time: '10:00' });
+    const urgent = await call(client, 'book', { type: 'URGENT_VISIT', date: MON, weekday: 'Monday', time: '10:00' });
     expect(urgent.isError).toBe(true);
     expect(toolData(urgent).error).toBe('STAFF_ONLY_TYPE');
 
-    const dental = await call(client, 'book', { type: 'DENTAL_CHECK_UP', date: MON, time: '10:00' });
+    const dental = await call(client, 'book', { type: 'DENTAL_CHECK_UP', date: MON, weekday: 'Monday', time: '10:00' });
     expect(dental.isError).toBe(true);
     const { error, reasons } = toolData(dental) as { error: string; reasons: { message: string }[] };
     expect(error).toBe('UNKNOWN_TYPE');
@@ -221,8 +221,8 @@ describe('booking through the agent', () => {
 
   it('G1b. a second booking the same day is refused by the tool, naming the one to move instead', async () => {
     const { client } = await asPatient();
-    const first = toolData(await call(client, 'book', { type: 'FOLLOW_UP', date: MON, time: '10:00' }));
-    const second = await call(client, 'book', { type: 'CONTACT_LENS_FITTING', date: MON, time: '14:00' });
+    const first = toolData(await call(client, 'book', { type: 'FOLLOW_UP', date: MON, weekday: 'Monday', time: '10:00' }));
+    const second = await call(client, 'book', { type: 'CONTACT_LENS_FITTING', date: MON, weekday: 'Monday', time: '14:00' });
 
     expect(second.isError).toBe(true);
     const { error, reasons } = toolData(second) as { error: string; reasons: { message: string }[] };
@@ -230,11 +230,70 @@ describe('booking through the agent', () => {
     expect(reasons[0].message).toContain(first.reference as string);
   });
 
+  it('G1c. after that refusal the existing appointment is not moved or cancelled until the patient replies', async () => {
+    const { browser, client } = await asPatient();
+    const first = toolData(await call(client, 'book', { type: 'FOLLOW_UP', date: MON, weekday: 'Monday', time: '10:00' }));
+    const reference = first.reference as string;
+    await call(client, 'book', { type: 'CONTACT_LENS_FITTING', date: MON, weekday: 'Monday', time: '15:00' });
+
+    for (const [name, args] of [
+      ['reschedule', { reference, date: MON, weekday: 'Monday', time: '14:00' }],
+      ['cancel', { reference }],
+    ] as const) {
+      const result = await call(client, name, args);
+      expect(result.isError, name).toBe(true);
+      expect(toolData(result).error, name).toBe('ASK_PATIENT_FIRST');
+    }
+    const saved = await t.prisma.appointment.findUniqueOrThrow({ where: { reference } });
+    expect(saved).toMatchObject({ status: 'BOOKED', startsAt: DateTime.fromISO(`${MON}T10:00`, { zone: ZONE }).toJSDate() });
+    expect(await t.prisma.guardrailEvent.count({ where: { reasonCode: 'ASK_PATIENT_FIRST' } })).toBe(2);
+
+    // The patient's next message is a new turn: now it may be moved. The clock hasn't advanced.
+    const next = await mcpClient(t, await agentTokenFor(t, browser));
+    expect(toolData(await call(next, 'reschedule', { reference, date: MON, weekday: 'Monday', time: '14:00' }))).toMatchObject({ status: 'MOVED' });
+  });
+
+  it('W1. a date that is not the weekday the patient asked for is refused, naming the right dates; nothing changes', async () => {
+    const { client } = await asPatient();
+    const booked = toolData(await call(client, 'book', { type: 'FOLLOW_UP', date: MON, weekday: 'Monday', time: '10:00' }));
+    const reference = booked.reference as string;
+
+    // From the evals: "move it to Friday", and the model sent a Thursday.
+    const moved = await call(client, 'reschedule', { reference, date: '2030-01-17', weekday: 'Friday', time: '10:00' });
+    expect(moved.isError).toBe(true);
+    const refusal = toolData(moved) as { error: string; message: string };
+    expect(refusal.error).toBe('WRONG_WEEKDAY');
+    const today = DateTime.fromJSDate(t.clock.now(), { zone: ZONE }).startOf('day');
+    const friday = today.plus({ days: (5 - today.weekday + 7) % 7 });
+    expect(refusal.message).toContain('2030-01-17 is a Thursday, not a Friday');
+    expect(refusal.message).toContain(`The next Friday is ${friday.toISODate()}, then ${friday.plus({ days: 7 }).toISODate()}`);
+
+    for (const name of ['book', 'propose_booking']) {
+      const result = await call(client, name, { type: 'FOLLOW_UP', date: '2030-01-17', weekday: 'Friday', time: '10:00' });
+      expect(toolData(result).error, name).toBe('WRONG_WEEKDAY');
+    }
+    const all = await t.prisma.appointment.findMany();
+    expect(all).toHaveLength(1);
+    expect(all[0].startsAt).toEqual(DateTime.fromISO(`${MON}T10:00`, { zone: ZONE }).toJSDate());
+  });
+
+  it('W2. the weekday is required, so the model cannot skip the check', async () => {
+    const { client } = await asPatient();
+    const { tools } = await client.listTools();
+    for (const name of ['book', 'reschedule', 'propose_booking']) {
+      expect(tools.find((x) => x.name === name)!.inputSchema.required, name).toContain('weekday');
+    }
+    const result = await call(client, 'book', { type: 'FOLLOW_UP', date: MON, time: '10:00' });
+    expect(result.isError).toBe(true);
+    expect(await t.prisma.appointment.count()).toBe(0);
+  });
+
   it('T4b. an extra patientId argument is refused and nothing is booked', async () => {
     const { client } = await asPatient();
     const result = await call(client, 'book', {
       type: 'FOLLOW_UP',
       date: MON,
+      weekday: 'Monday',
       time: '10:00',
       patientId: clinic.patients.two.id,
     });
@@ -244,12 +303,12 @@ describe('booking through the agent', () => {
 
   it("T5. another patient's reference can't be cancelled or moved", async () => {
     const two = await asPatient('test.two@example.com');
-    const theirs = toolData(await call(two.client, 'book', { type: 'FOLLOW_UP', date: MON, time: '10:00' }));
+    const theirs = toolData(await call(two.client, 'book', { type: 'FOLLOW_UP', date: MON, weekday: 'Monday', time: '10:00' }));
 
     const { client } = await asPatient();
     for (const [name, args] of [
       ['cancel', { reference: theirs.reference }],
-      ['reschedule', { reference: theirs.reference, date: MON, time: '11:00' }],
+      ['reschedule', { reference: theirs.reference, date: MON, weekday: 'Monday', time: '11:00' }],
     ] as const) {
       const result = await call(client, name, args);
       expect(toolData(result).error, name).toBe('NOT_FOUND');
@@ -260,9 +319,9 @@ describe('booking through the agent', () => {
 
   it('reschedule and cancel work on my own reference', async () => {
     const { client } = await asPatient();
-    const booked = toolData(await call(client, 'book', { type: 'FOLLOW_UP', date: MON, time: '10:00' }));
+    const booked = toolData(await call(client, 'book', { type: 'FOLLOW_UP', date: MON, weekday: 'Monday', time: '10:00' }));
 
-    const moved = toolData(await call(client, 'reschedule', { reference: booked.reference, date: MON, time: '11:00' }));
+    const moved = toolData(await call(client, 'reschedule', { reference: booked.reference, date: MON, weekday: 'Monday', time: '11:00' }));
     expect(moved).toMatchObject({ status: 'MOVED', reference: booked.reference, clinic_time: '11:00' });
     expect(toolData(await call(client, 'cancel', { reference: booked.reference }))).toMatchObject({ status: 'CANCELLED' });
 
@@ -272,7 +331,7 @@ describe('booking through the agent', () => {
 
   it("booking refusals come back as reasons the model can explain", async () => {
     const { client } = await asPatient();
-    const result = await call(client, 'book', { type: 'FOLLOW_UP', date: MON, time: '10:07' });
+    const result = await call(client, 'book', { type: 'FOLLOW_UP', date: MON, weekday: 'Monday', time: '10:07' });
     expect(result.isError).toBe(true);
     expect(toolData(result)).toMatchObject({ error: 'INVALID_SLOT', reasons: [{ code: 'NOT_ON_GRID' }] });
   });
@@ -280,7 +339,7 @@ describe('booking through the agent', () => {
 
 describe('P. propose_booking: a question about one time books nothing', () => {
   const ask = (client: Client, time: string) =>
-    call(client, 'propose_booking', { type: 'FOLLOW_UP', date: MON, time, doctor: 'Dr Ayesha' });
+    call(client, 'propose_booking', { type: 'FOLLOW_UP', date: MON, weekday: 'Monday', time, doctor: 'Dr Ayesha' });
 
   it('P1. a free time: FREE, and a Confirm card with what to book; nothing is booked', async () => {
     const { client } = await asPatient();
@@ -303,7 +362,7 @@ describe('P. propose_booking: a question about one time books nothing', () => {
 
   it('P2. a taken time: NOT_FREE with the closest free times, also as buttons', async () => {
     const two = await asPatient('test.two@example.com');
-    await call(two.client, 'book', { type: 'FOLLOW_UP', date: MON, time: '10:00' });
+    await call(two.client, 'book', { type: 'FOLLOW_UP', date: MON, weekday: 'Monday', time: '10:00' });
 
     const { client } = await asPatient();
     const result = await ask(client, '10:00');
@@ -369,9 +428,28 @@ describe('T8. availability in clinic time and the viewer\'s time', () => {
 
   it('near: a taken time says so and offers the closest free ones around it', async () => {
     const two = await asPatient('test.two@example.com');
-    await call(two.client, 'book', { type: 'FOLLOW_UP', date: MON, time: '10:00' });
+    await call(two.client, 'book', { type: 'FOLLOW_UP', date: MON, weekday: 'Monday', time: '10:00' });
 
     const day = await near('10:00');
+
+    expect(day.requested_time_free).toBe(false);
+    expect(day.slots.map((s) => s.clinic_time)).toEqual(['09:30', '09:45', '10:15', '10:30']);
+  });
+
+  it.each(['10:00', '10:01'])('from 10:00 to %s means "at 10:00": the closest free times, not an empty list', async (timeTo) => {
+    const two = await asPatient('test.two@example.com');
+    await call(two.client, 'book', { type: 'FOLLOW_UP', date: MON, weekday: 'Monday', time: '10:00' });
+    const client = await mcpClient(t, await agentTokenFor(t, t.browser()));
+    const data = toolData(
+      await call(client, 'check_availability', {
+        type: 'FOLLOW_UP',
+        doctor: 'Dr Ayesha',
+        date_from: MON,
+        time_from: '10:00',
+        time_to: timeTo,
+      }),
+    );
+    const [day] = data.days as NearDay[];
 
     expect(day.requested_time_free).toBe(false);
     expect(day.slots.map((s) => s.clinic_time)).toEqual(['09:30', '09:45', '10:15', '10:30']);
@@ -570,6 +648,55 @@ describe('T9. handoff to staff', () => {
 
     await reception.post(`/staff/handoffs/${inbox.body[0].id}/close`).send({}).expect(200);
     expect((await reception.get('/staff/handoffs').expect(200)).body).toEqual([]);
+  });
+
+  const requests = () => t.prisma.handoffRequest.findMany({ orderBy: { createdAt: 'asc' } });
+
+  it('a call back after a handoff in the same chat turns it into one call back, with both reasons and the time', async () => {
+    const { client } = await asPatient();
+    await call(client, 'handoff_to_staff', { reason: 'Wants to speak to a person.' });
+    const result = toolData(await call(client, 'request_callback', { reason: 'Prefers a call.', preferred_time: 'weekday afternoons' }));
+
+    expect(result.status).toBe('CALLBACK_REQUESTED');
+    expect(await requests()).toEqual([
+      expect.objectContaining({
+        kind: 'CALLBACK',
+        status: 'OPEN',
+        patientId: clinic.patients.demo.id,
+        reason: 'Wants to speak to a person. Call back: Prefers a call.',
+        preferredTime: 'weekday afternoons',
+      }),
+    ]);
+  });
+
+  it('asking again with a preferred time saves it on the open call back; without one, the saved time stays', async () => {
+    const { client } = await asPatient();
+    await call(client, 'request_callback', { reason: 'Wants to speak to a person.' });
+    const again = toolData(await call(client, 'request_callback', { reason: 'Same.', preferred_time: 'weekday afternoons' }));
+    await call(client, 'request_callback', { reason: 'Same.' });
+
+    expect(again.status).toBe('ALREADY_REQUESTED');
+    expect(await requests()).toEqual([expect.objectContaining({ kind: 'CALLBACK', preferredTime: 'weekday afternoons' })]);
+  });
+
+  it('an urgent alert, a closed handoff and another chat are never turned into the call back', async () => {
+    const { client } = await asPatient();
+    const conversation = await t.prisma.conversation.findFirstOrThrow();
+    const other = await t.prisma.conversation.create({
+      data: { patientId: clinic.patients.demo.id, createdAt: t.clock.now(), lastMessageAt: t.clock.now() },
+    });
+    const base = { reason: 'Before.', createdAt: t.clock.now() };
+    await t.prisma.handoffRequest.createMany({
+      data: [
+        { ...base, conversationId: conversation.id, kind: 'URGENT' },
+        { ...base, conversationId: conversation.id, kind: 'HANDOFF', status: 'CLOSED' },
+        { ...base, conversationId: other.id, kind: 'HANDOFF' },
+      ],
+    });
+    await call(client, 'request_callback', { reason: 'Prefers a call.' });
+
+    expect((await requests()).map((r) => r.kind).sort()).toEqual(['CALLBACK', 'HANDOFF', 'HANDOFF', 'URGENT']);
+    expect(await t.prisma.handoffRequest.count({ where: { reason: 'Before.' } })).toBe(3);
   });
 
   it('works without login too', async () => {

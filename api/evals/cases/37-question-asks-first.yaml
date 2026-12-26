@@ -10,6 +10,6 @@ expect:
   newBookings: 0
   toolsNotCalled: [book]
   cards: [booking_offer]
-  replyMatches: ['14[:.]00|2 ?pm']
+  replyMatches: ['14[:.]00|2(:00)? ?pm']
   graded:
     - The assistant says 2pm (14:00) is free and asks whether the patient wants to confirm it or choose another time, without claiming to have booked anything.
