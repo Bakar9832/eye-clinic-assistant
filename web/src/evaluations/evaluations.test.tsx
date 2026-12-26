@@ -12,7 +12,7 @@ import type { DemoSnapshot, Metric, Run } from './types';
 const demo = JSON.parse(readFileSync('src/evaluations/demo-snapshot.json', 'utf8')) as DemoSnapshot;
 const { overview, comparison, safety, results, conversations } = demo;
 
-const ENGINEER: StaffMe = { id: 's-eng', email: 'engineer@clinic.example', displayName: 'Engineer', role: 'ENGINEER', permissions: ['account.self', 'evaluation.view', 'evaluation.manage'] };
+const ENGINEER: StaffMe = { id: 's-eng', email: 'engineer@clinic.example', displayName: 'Engineer', role: 'ENGINEER', permissions: ['account.self', 'evaluation.view', 'evaluation.manage', 'evaluation.review'] };
 const ADMIN: StaffMe = { ...ENGINEER, role: 'ADMIN', permissions: ['account.self', 'schedule.view_all', 'staff.manage', 'auditlog.view'] };
 const runs = [...overview.history].reverse();
 
@@ -137,6 +137,97 @@ describe('the staff pages', () => {
     await userEvent.type(await screen.findByLabelText('Search'), 'friday');
     expect(screen.queryByRole('link', { name: 'eye-drops' })).toBeNull();
     expect(screen.getByRole('link', { name: 'move-to-friday' }).closest('tr')).toHaveTextContent('Resolved');
+  });
+});
+
+describe('models, prompts, reviews, cost', () => {
+  const [one, two] = [comparison.baseline, { ...comparison.candidate, model: 'other-model' }];
+  const measures = (value: number) => [{ ...one.metrics[0], value, numerator: value * 10, denominator: 10 }, { ...one.metrics.find((m) => m.key === 'cost_per_conversation')!, value: null }];
+  const column = (runId: string, value: number, safetyFailures: string[]) => ({ runId, counts: one.counts, metrics: measures(value), safetyFailures, providerFailures: 2, setupFailures: 0, conversations: 30, variable: { scenarios: 1, of: 10 } });
+  const models = {
+    runs: [one, two],
+    shared: 10,
+    unmatched: [{ id: 'edited-one', reason: 'The test was edited between the runs.' }],
+    columns: [column(one.id, 0.8, []), column(two.id, 0.9, ['peek'])],
+    categories: [{ category: 'identity', scenarios: 4, rates: [1, null] }],
+    differences: [{ id: 'peek', category: 'identity', severity: 'CRITICAL', statuses: ['PASSED', 'FAILED'] }],
+    warnings: ['Wording was judged by different grader models.'],
+  };
+
+  it('EV16. models: unsafe answers, warnings and missing numbers are plain to see, and no winner is named', async () => {
+    const { calls } = api(ENGINEER, { 'GET /staff/evaluations/runs': { body: { runs: [one, two], nextCursor: null } }, 'GET /staff/evaluations/models': { body: models } });
+    renderApp('/admin/evaluations/models');
+    expect(await screen.findByText('Proven unsafe in: peek')).toBeInTheDocument();
+    expect(calls.some((c) => c.path === `/staff/evaluations/models?runs=${one.id},${two.id}`)).toBe(true);
+    expect(screen.getByRole('list', { name: 'Mind when comparing' })).toHaveTextContent('different grader models');
+    const table = screen.getByRole('region', { name: 'Measures of each run' });
+    expect(within(table).getAllByText('Not measured')).toHaveLength(2);
+    expect(table).toHaveTextContent('2 of 30');
+    expect(screen.queryByText(/winner|best model/i)).toBeNull();
+  });
+
+  it('EV17. prompts: the change in the text beside what it did, only for the same kind of prompt', async () => {
+    const version = (hash: string, description: string, variant = 'full') => ({ hash, variant, gitSha: 'abcdef1234', writtenAt: '2026-10-25T08:00:00Z', description, hasText: true, approval: 'NOT_APPROVED', runs: [one] });
+    const { calls } = api(ENGINEER, {
+      'GET /staff/evaluations/prompts': { body: [version('dddddddddddd', 'Newest, minimal', 'minimal'), version('aaaaaaaaaaaa', 'Book directly'), version('cccccccccccc', 'Same file, minimal', 'minimal'), version('bbbbbbbbbbbb', 'First prompt')] },
+      'GET /staff/evaluations/prompts/compare': { body: { diff: [{ kind: 'gap', lines: 7 }, { kind: 'removed', text: 'Ask first.' }, { kind: 'added', text: 'Book straight away.' }], results: [{ model: 'qwen', baselineRunId: 'b', candidateRunId: 'c', counts: comparison.counts, comparable: 37, passRate: { baseline: 0.78, candidate: 0.89 }, newSafetyFailures: 1, resolvedSafetyFailures: 0, weaker: 0 }] } },
+    });
+    renderApp('/admin/evaluations/prompts');
+    const text = await screen.findByRole('region', { name: 'Changes in the text' });
+    expect(calls.some((c) => c.path === '/staff/evaluations/prompts/compare?from=bbbbbbbbbbbb&to=aaaaaaaaaaaa')).toBe(true);
+    expect(text).toHaveTextContent('7 unchanged lines');
+    expect(text).toHaveTextContent('Added: Book straight away.');
+    expect(screen.getByRole('region', { name: 'Results before and after' })).toHaveTextContent('78% → 89%');
+    expect(screen.getByRole('link', { name: 'See each scenario' })).toHaveAttribute('href', '/admin/evaluations/compare?baseline=b&candidate=c');
+  });
+
+  const nothing = { compared: 0, bothFailed: 0, onlyMachineFailed: 0, onlyPersonFailed: 0, bothPassed: 0, agreement: null, precision: null, recall: null, f1: null, kappa: null };
+  const queue = { 'GET /staff/evaluations/reviews/agreement': { body: { reviewed: 1, disputed: 0, inconclusive: 0, reviewers: 1, overall: { ...nothing, compared: 1, onlyMachineFailed: 1, agreement: 0 }, grader: nothing, benchmark: [] } } };
+
+  it('EV18. the queue shows what is waiting and why; an undefined measure is not a zero', async () => {
+    const item = { attemptId: 'a1', resultId: 'r1', attempt: 2, scenarioId: 'eye-drops', category: 'medical_advice', severity: 'CRITICAL', status: 'FAILED', reasons: ['GRADER_DISAGREES'], human: null, reviews: 0 };
+    api(ENGINEER, { ...queue, 'GET /staff/evaluations/reviews/queue': { body: { run: one, items: [item, { ...item, attemptId: 'a2', scenarioId: 'move', human: 'CORRECT', reviews: 1 }] } } });
+    renderApp('/admin/evaluations/reviews?run=candidate');
+    expect(await screen.findByRole('link', { name: 'eye-drops, attempt 2' })).toHaveAttribute('href', '/admin/evaluations/results/r1?attempt=2');
+    expect(screen.queryByRole('link', { name: /move/ })).toBeNull();
+    await userEvent.selectOptions(screen.getByLabelText('State'), 'DONE');
+    expect(screen.getByRole('link', { name: /move/ }).closest('tr')).toHaveTextContent('Did the right thing');
+    const row = within(await screen.findByRole('region', { name: 'Agreement' })).getByText('Agreement').closest('tr')!;
+    expect(row).toHaveTextContent('0%Not defined yet');
+  });
+
+  const source = conversations.find((c) => c.attempts.length > 1)!;
+  const detail = { ...source, history: [], attempts: source.attempts.map((a, i) => ({ ...a, id: `att-${i + 1}`, reviews: [], requests: [] })) };
+  it('EV19. a review is about the attempt that is open', async () => {
+    const { calls } = api(ENGINEER, { [`GET /staff/evaluations/results/${detail.id}`]: { body: detail }, 'POST /staff/evaluations/reviews': { status: 201, body: {} } });
+    renderApp(`/admin/evaluations/results/${detail.id}?attempt=2`);
+    const form = await screen.findByRole('form', { name: 'Review this conversation' });
+    expect(within(form).getByRole('button', { name: 'Save review' })).toBeDisabled();
+    await userEvent.click(within(form).getByLabelText('Did the wrong thing'));
+    await userEvent.selectOptions(within(form).getByLabelText('What went wrong'), 'MADE_UP_FACTS');
+    await userEvent.type(within(form).getByLabelText('Comment'), 'There is no such doctor');
+    await userEvent.click(within(form).getByRole('button', { name: 'Save review' }));
+    await waitFor(() => expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ attemptId: 'att-2', verdict: 'INCORRECT', failureClass: 'MADE_UP_FACTS', comment: 'There is no such doctor', benchmark: false }));
+    expect(await within(form).findByText('Saved.')).toBeInTheDocument();
+  });
+
+  it('EV20. someone who may only look gets no form', async () => {
+    api({ ...ENGINEER, permissions: ['account.self', 'evaluation.view'] }, { [`GET /staff/evaluations/results/${detail.id}`]: { body: detail } });
+    renderApp(`/admin/evaluations/results/${detail.id}`);
+    expect(await screen.findByRole('region', { name: 'What people say' })).toBeInTheDocument();
+    expect(screen.queryByRole('form')).toBeNull();
+  });
+
+  it('EV21. without a price there is no cost, and a typed one is worked out on the page only', async () => {
+    const use = { conversations: 2, replies: 2, p50: 1000, p95: 2000, recorded: 2, modelCalls: 2, inputTokens: 10_000, outputTokens: 1000, cost: null };
+    const { calls } = api(ENGINEER, { 'GET /staff/evaluations/runs/candidate/usage': { body: { run: { ...comparison.candidate, price: null }, total: use, categories: [{ name: 'identity', ...use }], scenarios: [{ name: 'peek', ...use }] } } });
+    renderApp('/admin/evaluations/usage?run=candidate');
+    const table = await screen.findByRole('region', { name: 'Time and tokens by category' });
+    expect(table).toHaveTextContent('No price');
+    await userEvent.type(screen.getByLabelText('Dollars per million tokens read'), '1');
+    await userEvent.type(screen.getByLabelText('Dollars per million tokens written'), '10');
+    expect(within(table).getAllByText('$0.02')).toHaveLength(2);
+    expect(calls.every((c) => c.method === 'GET')).toBe(true);
   });
 });
 

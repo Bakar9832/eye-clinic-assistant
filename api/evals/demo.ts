@@ -67,7 +67,8 @@ export async function buildDemoSnapshot(prisma: PrismaClient, evalsDir: string) 
       const row = rows.find((r) => r.scenarioId === id);
       if (!row) throw new Error(`demo-approved.json names ${id}, which one of the two runs does not have`);
       const { history: _, ...detail } = await evaluations.result(row.id);
-      conversations.push(detail);
+      // Without the ids and what the team wrote about them.
+      conversations.push({ ...detail, attempts: detail.attempts.map(({ id: _id, reviews: _reviews, requests: _requests, ...a }) => a) });
     }
   }
 

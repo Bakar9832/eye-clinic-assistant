@@ -48,6 +48,7 @@ import { CarePlansController } from './care-plans/care-plans.controller.js';
 import { CarePlansService } from './care-plans/care-plans.service.js';
 import { EvaluationsController, StaffThrottlerGuard } from './evaluations/evaluations.controller.js';
 import { EvaluationsService } from './evaluations/evaluations.service.js';
+import { ReviewsService } from './evaluations/reviews.service.js';
 import { StaffAuthController } from './staff/staff-auth.controller.js';
 import { StaffBookingsController } from './staff/staff-bookings.controller.js';
 import { StaffClinicController } from './staff/staff-clinic.controller.js';
@@ -94,6 +95,7 @@ import { PatientThrottlerGuard, VOICE_LIMIT, VoiceController } from './voice/voi
     CarePlanTokenService,
     VisitorThrottlerGuard,
     EvaluationsService,
+    ReviewsService,
     StaffThrottlerGuard,
     AdminService,
     AgentTokenService,

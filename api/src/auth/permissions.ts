@@ -71,6 +71,9 @@ export const PERMISSIONS = {
   // clinic admins, doctors and the front desk don't see this.
   'evaluation.view': ['ENGINEER'],
   'evaluation.manage': ['ENGINEER'],
+  // Giving an opinion on a test conversation. Apart from the rest, so an outside expert
+  // could get a role that reads and reviews, and can't import or approve anything.
+  'evaluation.review': ['ENGINEER'],
 } as const satisfies Record<string, readonly Role[]>;
 
 export type Permission = keyof typeof PERMISSIONS;

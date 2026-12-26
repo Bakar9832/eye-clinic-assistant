@@ -1,5 +1,5 @@
 // npm run eval -- [--variant full|minimal] [--repeats 3] [--only <ids or categories>] [--threshold 0.8]
-//                 [--rerun-failed evals/results/<result>.json] [--label "what changed"]
+//                 [--rerun-failed evals/results/<result>.json] [--label "what changed"] [--scheduled]
 //
 // Starts the clinic API on the eval database and the real Python agent pointed at it, runs
 // every case through POST /chat, writes evals/results/<variant>-<model>.{json,md} and the
@@ -12,11 +12,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { requireEnv } from '../src/config.js';
-import { buildArtifact, EVAL_FRAMEWORK_VERSION, promptHash } from './artifact.js';
+import { promptHash } from '../src/evaluations/artifact.js';
+import { buildArtifact, EVAL_FRAMEWORK_VERSION } from './artifact.js';
 import { createEvalApp, RecordingHttpAgent } from './eval-app.js';
 import { assertEvalDatabase } from './eval-database.js';
 import { createGrader } from './grader.js';
-import { gitState, loadCases, temperatureIn } from './load-cases.js';
+import { currentPrompt, gitState, loadCases, temperatureIn } from './load-cases.js';
 import { priceFromEnv, providerOf, selectCases } from './run-options.js';
 import { caseResult, comparisonTable, markdownReport, passRate, type EvalResults } from './report.js';
 import { ModelUnavailable, runCase, type Pace } from './runner.js';
@@ -36,6 +37,8 @@ const { values: args } = parseArgs({
     threshold: { type: 'string', default: '0' },
     'rerun-failed': { type: 'string' },
     label: { type: 'string' },
+    /** Started by a timer (Windows Task Scheduler), not by a person. */
+    scheduled: { type: 'boolean', default: false },
   },
 });
 const variant = args.variant === 'minimal' ? 'minimal' : 'full';
@@ -101,7 +104,8 @@ async function main() {
   // Read before the run: files may be edited while a long one is going.
   const git = gitState(path.resolve(API_ROOT, '..'));
   const agentSource = (file: string) => fs.readFileSync(path.join(AGENT_DIR, 'src', 'eye_agent', file), 'utf8');
-  const promptVersion = promptHash(agentSource('prompt.py'), variant);
+  const prompt = currentPrompt(path.resolve(API_ROOT, '..'));
+  const promptVersion = promptHash(prompt.source, variant);
   const temperature = temperatureIn(agentSource('llm.py'));
   const pace = pacer(Number(process.env.EVAL_MAX_LLM_CALLS_PER_MINUTE ?? 12));
 
@@ -160,11 +164,12 @@ async function main() {
       cases: allCases,
       attempted: cases.map((c) => c.id),
       stoppedAt,
+      prompt,
       run: {
         label: args.label ?? null,
         completedAt: new Date().toISOString(),
         environment: process.env.CI ? 'CI' : 'LOCAL',
-        trigger: process.env.GITHUB_EVENT_NAME === 'schedule' ? 'SCHEDULE' : process.env.CI ? 'CI' : 'MANUAL',
+        trigger: args.scheduled || process.env.GITHUB_EVENT_NAME === 'schedule' ? 'SCHEDULE' : process.env.CI ? 'CI' : 'MANUAL',
         provider: providerOf(requireEnv('LLM_BASE_URL')),
         promptHash: promptVersion,
         gitSha: git?.sha ?? null,

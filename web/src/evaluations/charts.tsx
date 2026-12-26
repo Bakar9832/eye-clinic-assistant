@@ -5,7 +5,7 @@ import type { Run } from './types';
 const H = 190;
 /** The box beside a dot (w-52 is 13rem, which grows with the page's text size). */
 const TIP_REM = 13;
-const PAD = { left: 44, right: 16, top: 14, bottom: 26 };
+const PAD = { left: 56, right: 16, top: 14, bottom: 26 };
 
 /** The next round number up, so the axis ends on something readable. */
 function niceMax(max: number): number {

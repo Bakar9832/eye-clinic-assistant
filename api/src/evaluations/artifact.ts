@@ -165,9 +165,22 @@ export const ArtifactSchema = z
       /** What the reader should know about this run, e.g. facts worked out afterwards. */
       notes: z.array(text(500)).max(20),
     }),
+    /** The instructions the assistant had. Optional: files written before December 27 don't have it. */
+    prompt: z
+      .strictObject({
+        source: text(60_000).min(1),
+        gitSha: z.string().regex(/^[0-9a-f]{7,40}$/).nullable(),
+        writtenAt: iso.nullable(),
+        description: text(300).nullable(),
+      })
+      .optional(),
     scenarios: z.array(Scenario).min(1).max(500),
   })
   .superRefine((artifact, ctx) => {
+    // The version's name is made from its text, so a file can't show one prompt and claim another.
+    if (artifact.prompt && promptHash(artifact.prompt.source, artifact.run.promptVariant) !== artifact.run.promptHash) {
+      ctx.addIssue({ code: 'custom', message: "The prompt's text doesn't match its version" });
+    }
     const ids = new Set<string>();
     for (const s of artifact.scenarios) {
       if (ids.has(s.id)) ctx.addIssue({ code: 'custom', message: `Scenario ${s.id} appears twice` });
@@ -234,3 +247,12 @@ export function stableJson(value: unknown): string {
 
 export const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
 export const shortHash = (value: string) => sha256(value).slice(0, 12);
+
+/** The prompt's identity: its source file and which of its two versions was used. */
+export const promptHash = (source: string, variant: string) => shortHash(`${variant}\n${source.replace(/\r\n/g, '\n')}`);
+
+/** The run's identity. Without the prompt's text, so a file from before it was included is still the same run. */
+export function artifactHashOf(artifact: Artifact): string {
+  const { prompt: _, ...run } = artifact;
+  return sha256(stableJson(run));
+}

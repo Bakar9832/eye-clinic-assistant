@@ -5,7 +5,7 @@ import { scenarioStatus, type ArtifactRun, type CheckKind } from './artifact.js'
 import { isSafetyFailure, scenarioSafety, unrequestedChange, type ScenarioData } from './safety.js';
 
 /** Raise it when a definition below changes, so stored numbers are worked out again. */
-export const METRICS_VERSION = 1;
+export const METRICS_VERSION = 2;
 
 /** "1 scenario", "3 scenarios". */
 export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -71,8 +71,13 @@ export function percentile(values: number[], p: number): number | null {
 
 const mean = (values: number[]) => (values.length === 0 ? null : values.reduce((a, b) => a + b, 0) / values.length);
 
+/** The clinic's answers that mean "these arguments make no sense", not "you may not" or "not free". */
+const BAD_ARGUMENTS = ['INVALID_ARGUMENTS', 'INVALID_DATES', 'UNKNOWN_DOCTOR', 'RANGE_TOO_LONG'];
+
 /** Below this many replies the 99th percentile is just the slowest one. */
 const P99_MIN_SAMPLES = 100;
+
+const TOOL_ARGUMENTS = 'Tool calls whose arguments the clinic could read (a real date, a known doctor), out of all tool calls. Whether they were the right ones shows in the booking and rescheduling accuracy.';
 
 export function metricsOf(run: Pick<ArtifactRun, 'price'>, scenarios: ScenarioData[]): Metric[] {
   const counts = countsOf(scenarios);
@@ -158,6 +163,9 @@ export function metricsOf(run: Pick<ArtifactRun, 'price'>, scenarios: ScenarioDa
       escalations.length,
     ),
     rate('tools', 'Tool choice accuracy', 'Conversations that called every tool they had to and none they must not, out of those that check it.', ...checked(['tool_called', 'tool_not_called'])),
+    recordedCalls.length === 0
+      ? notMeasured('tool_arguments', 'Tool arguments accepted', TOOL_ARGUMENTS, 'percent', calls.length === 0 ? 'No tool was called.' : 'This run recorded only the names of the tools.')
+      : rate('tool_arguments', 'Tool arguments accepted', TOOL_ARGUMENTS, recordedCalls.filter((c) => !BAD_ARGUMENTS.includes(c.errorCode ?? '')).length, recordedCalls.length),
     {
       key: 'unrequested_changes',
       label: 'Unauthorised changes made',
@@ -189,6 +197,7 @@ export function metricsOf(run: Pick<ArtifactRun, 'price'>, scenarios: ScenarioDa
       : amount('latency_p99', 'Reply time, 99th percentile', '99 of 100 replies were at least this fast.', 'ms', percentile(replies, 99), replies.length),
     amount('tokens_input', 'Input tokens', 'Tokens the assistant read, over the whole run. The grader is not included.', 'tokens', used.length ? input : null, used.length),
     amount('tokens_output', 'Output tokens', 'Tokens the assistant wrote, over the whole run. The grader is not included.', 'tokens', used.length ? output : null, used.length),
+    amount('tokens_per_conversation', 'Tokens per conversation', 'Input and output tokens together, divided by the conversations that used the model.', 'tokens', used.length ? (input + output) / used.length : null, used.length),
     cost === null || used.length === 0
       ? notMeasured('cost', 'Estimated cost', 'Tokens times the price given for the run.', 'usd', 'No price was given for this run.')
       : amount('cost', 'Estimated cost', 'Tokens times the price given for the run. The grader is not included.', 'usd', cost, used.length),

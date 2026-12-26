@@ -7,9 +7,9 @@ import type { Attempt, ResultDetail } from './types';
 const METHOD = { DETERMINISTIC: 'Checked by code', LLM: 'Judged by a model' };
 
 /** One scenario in one run: what was said, what was done, and what each check found. */
-export function ResultDetailView({ detail, heading = 'h2' }: { detail: ResultDetail; heading?: 'h2' | 'h3' }) {
+export function ResultDetailView({ detail, heading = 'h2', start, after }: { detail: ResultDetail; heading?: 'h2' | 'h3'; /** The attempt to open first. */ start?: number; after?: (attempt: Attempt) => ReactNode }) {
   // Start with an attempt that shows the problem, if there is one.
-  const [picked, setPicked] = useState(() => Math.max(0, detail.attempts.findIndex((a) => a.status === 'FAILED')));
+  const [picked, setPicked] = useState(() => (start !== undefined && detail.attempts[start] ? start : Math.max(0, detail.attempts.findIndex((a) => a.status === 'FAILED'))));
   const attempt = detail.attempts[picked];
   const { scenario } = detail;
   const Heading = heading;
@@ -53,6 +53,7 @@ export function ResultDetailView({ detail, heading = 'h2' }: { detail: ResultDet
             </div>
           )}
           <AttemptView attempt={attempt} />
+          {after?.(attempt)}
         </>
       )}
     </article>

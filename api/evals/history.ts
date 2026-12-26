@@ -3,9 +3,9 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Artifact } from '../src/evaluations/artifact.js';
-import { buildArtifact, promptHash } from './artifact.js';
-import { fileAt, fullSha, loadCasesAt, temperatureIn } from './load-cases.js';
+import { ArtifactSchema, MAX_ARTIFACT_BYTES, promptHash, type Artifact } from '../src/evaluations/artifact.js';
+import { buildArtifact } from './artifact.js';
+import { fileAt, fullSha, loadCasesAt, PROMPT_FILE, promptAt, temperatureIn } from './load-cases.js';
 import type { EvalResults } from './report.js';
 
 interface SavedRun {
@@ -33,13 +33,14 @@ export function artifactFromHistory(evalsDir: string, saved: SavedRun): Artifact
     // These were all full runs (a stopped one meant to be).
     attempted: cases.map((c) => c.id),
     stoppedAt: stopped,
+    prompt: promptAt(repo, saved.commit),
     run: {
       label: saved.label,
       completedAt: null,
       environment: 'LOCAL',
       trigger: 'MANUAL',
       provider: saved.provider,
-      promptHash: promptHash(fileAt(repo, saved.commit, 'agent/src/eye_agent/prompt.py'), results.variant),
+      promptHash: promptHash(fileAt(repo, saved.commit, PROMPT_FILE), results.variant),
       gitSha: fullSha(repo, saved.commit),
       gitDirty: null,
       temperature: temperatureIn(fileAt(repo, saved.commit, 'agent/src/eye_agent/llm.py')),
@@ -54,4 +55,32 @@ export function artifactFromHistory(evalsDir: string, saved: SavedRun): Artifact
       ],
     },
   });
+}
+
+/** Reads an artifact file, checked like an import. */
+export function readArtifact(file: string): Artifact {
+  if (fs.statSync(file).size > MAX_ARTIFACT_BYTES) throw new Error(`${file} is larger than ${MAX_ARTIFACT_BYTES / 1024 / 1024} MB`);
+  const parsed = ArtifactSchema.safeParse(JSON.parse(fs.readFileSync(file, 'utf8')));
+  if (!parsed.success) throw new Error(`${file} is not a valid evaluation file: ${parsed.error.issues[0].path.join('.')} ${parsed.error.issues[0].message}`);
+  return parsed.data;
+}
+
+/** Newer runs kept in this repo are whole artifact files, copied to evals/results/artifacts. */
+export function savedArtifacts(evalsDir: string): string[] {
+  const dir = path.join(evalsDir, 'results', 'artifacts');
+  return fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.artifact.json')).sort().map((f) => path.join(dir, f)) : [];
+}
+
+/** A run by its artifact file, or by the name of an older saved result in runs.json. */
+export function findRun(evalsDir: string, name: string): Artifact {
+  const saved = savedRuns(evalsDir).find((r) => r.file === name.replaceAll('\\', '/'));
+  return saved ? artifactFromHistory(evalsDir, saved) : readArtifact(name);
+}
+
+/** The newest complete run of the full prompt kept in this repo: the last version anyone evaluated. */
+export function latestSavedRun(evalsDir: string): Artifact {
+  const runs = [...savedRuns(evalsDir).map((r) => () => artifactFromHistory(evalsDir, r)), ...savedArtifacts(evalsDir).map((f) => () => readArtifact(f))].map((read) => read());
+  const complete = runs.filter(({ run }) => run.status === 'COMPLETED' && run.fullSuite && run.promptVariant === 'full');
+  if (complete.length === 0) throw new Error('No complete run of the full prompt is saved in this repo.');
+  return complete.reduce((a, b) => (Date.parse(b.run.startedAt) > Date.parse(a.run.startedAt) ? b : a));
 }
