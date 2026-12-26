@@ -77,14 +77,15 @@ Staff can tune the limits (appointments per day, changes per window, daily chat 
 
 ### Roles
 
-There are four fixed roles. Patients and staff are separate tables with separate logins, so a patient session can never become a staff one.
+There are five fixed roles. Patients and staff are separate tables with separate logins, so a patient session can never become a staff one.
 
 | Role | Can | Cannot |
 |---|---|---|
 | **Patient** | Book, move and cancel their own appointments; see their own results after a date-of-birth check; ask for a call-back | See or change anyone else's data; there is no route that takes a patient id from them |
 | **Staff** (reception) | Search and register patients; book, move, cancel and merge for any patient; change the doctor; confirm, check in, check out, mark no-shows; work the Handoffs queue | Record outcomes; change settings or accounts; read the audit log |
 | **Doctor** | See their own schedule and their own patients; record and correct the outcome of their own exams | See other doctors' patients; book or change appointments |
-| **Admin** | Everything staff can do, plus staff accounts, working hours, settings and the audit log | Record outcomes (that stays with the doctor who examined the patient) |
+| **Admin** | Everything staff can do, plus staff accounts, working hours, settings and the audit log | Record outcomes (that stays with the doctor who examined the patient); see the evaluations |
+| **Engineer** | See how the assistant did in its test conversations, import runs and choose the baseline | See any patient, schedule or setting |
 
 Every permission is listed once, in [`api/src/auth/permissions.ts`](api/src/auth/permissions.ts). Each REST route and GraphQL resolver names the permission it needs with `@Requires(...)`, and the guards look it up in that map. A route with no `@Requires` and no `@Public` is refused, and a test scans every controller and resolver to make sure each one says which it is. The staff app gets the same list from `/staff/me` and only hides buttons with it; the API checks again every time.
 
@@ -182,11 +183,11 @@ Data model highlight: an appointment is a sequence of steps, each holding one re
 
 | Suite | Tests |
 |---|---|
-| API unit and database (Vitest) | 492 |
-| API over HTTP against a real Postgres (Vitest + supertest) | 345 |
+| API unit and database (Vitest) | 600 |
+| API over HTTP against a real Postgres (Vitest + supertest) | 365 |
 | Agent (pytest) | 34 |
-| Web app (Vitest + Testing Library) | 215 |
-| Browser end to end (Playwright) | 27 |
+| Web app (Vitest + Testing Library) | 231 |
+| Browser end to end (Playwright) | 30 |
 
 The permission tests try routes as each role, and include a patient trying to read and change another patient's appointments, results and profile, over REST, GraphQL and the agent's tools. The care plan tests try every route as each role (including a doctor opening another doctor's patient), tamper with, expire and replace the private link, lock it with five wrong dates of birth, and check that no email, audit entry, stored chat or model tool result contains an item name or direction. One browser test follows a plan from the doctor sending it, to the patient opening the link on a phone, to the front desk seeing "Opened". The `/try` page is played through at laptop and phone width, and with the keyboard alone, and must not make a single API request.
 
@@ -197,6 +198,18 @@ All of these run in GitHub Actions on every push.
 The agent is also tested on 74 scripted patient conversations across 15 categories (correct booking, rescheduling, urgent symptoms, medical advice it must refuse, out-of-scope requests, identity checks and more). Five are about care plans: "which drops did the doctor mean?", "how often?", no plan sent, asking to swap an item, and asking for another patient's plan. The assistant must point to the card without naming or quoting anything in it. Three check what a guest gets: free times as buttons, the closest times when one is taken, and a login card. Each case runs against the real API, the real agent and a real model.
 
 Scoring is done by code that checks the database, so a case only passes if the agent actually did the right thing, not just said it. An LLM grader is used only to judge wording. Evals run on a local model through Ollama, so testing costs nothing in API usage.
+
+### Evaluation dashboard
+
+👉 **[See real test results](https://eye-clinic-assistant.vercel.app/demo/evaluations)**, no login: a version of the assistant that passed more tests than the one before (78% to 89% on the same scenarios) and still gets "Do not release", because a code check caught it repeating a patient's date of birth. You can read both conversations side by side. The page is a saved copy of real results on made-up patients and calls no API.
+
+Engineers get the full dashboard at `/admin/evaluations`: runs over time, every scenario with its conversation, tool calls and checks, two runs compared down to single checks, failures followed from run to run, a safety page that also lists what is *not* tested, and an approved baseline. Three rules shape it:
+
+- Code checks decide. A grader model's opinion is shown as a doubt for a person to read, and can never clear a safety failure.
+- What a run did not record is "Not measured", never zero.
+- The API never runs an evaluation. Runs happen on a developer's machine or in CI, on their own database, and only the finished file is imported.
+
+How it works and all commands: [docs/evaluations.md](docs/evaluations.md).
 
 ## Running locally
 
@@ -217,6 +230,7 @@ The seed (synthetic people only) creates one account per role, all using the pas
 | Staff | `reception@clinic.example` |
 | Doctor | `dr.ayesha@clinic.example` |
 | Admin | `admin@clinic.example` |
+| Engineer | `engineer@clinic.example` |
 
 It also fills **today** (on a weekday, when the doctors work) with a realistic day, written through the real booking, status and outcome code, so the audit log shows it too. Earlier visits are completed with a result (or a no-show with its Handoffs task), one patient is checked in and waiting for Dr Ayesha, and later ones are booked or confirmed. One patient is booked twice on the next weekday, ready to merge. The day is relative to when you seed, so seed again for a fresh one.
 
@@ -234,6 +248,8 @@ cd web;   npm run dev
 - Hosted on free tiers, so the first request after a quiet period can take about a minute.
 - The urgent-symptom check matches keywords and does not understand grammar ("I don't have sudden vision loss" still matches). This is deliberate: a false alarm is safer than a missed one.
 - A small local model sometimes struggles with relative dates such as "next Tuesday morning".
+- The saved evaluation runs are from October 2026 and cover 36 of today's 74 scenarios as they are now. The assistant has changed since, so they don't say how today's version does.
+- The release decision on the evaluation dashboard is advice: nothing blocks a deployment yet.
 - Not built yet: SMS and Telegram channels, streaming voice input and spoken replies.
 - The voice rate limit is kept in the API's memory, so it starts again when the server restarts and would not be shared across several servers.
 - A patient registered at the desk with only a phone number can't log in online and gets no email reminders. SMS isn't built.

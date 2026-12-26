@@ -53,6 +53,8 @@ const EXPECTED: Record<Role, Permission[]> = {
   // work (outcomes), not a patient's own actions (those come from a patient session),
   // and not a care plan's link: an admin sees only whether a plan was sent and opened.
   ADMIN: [] as Permission[],
+  // How well the assistant works, and nothing about the clinic or its patients.
+  ENGINEER: ['account.self', 'evaluation.view', 'evaluation.manage'],
 };
 EXPECTED.ADMIN = [
   ...EXPECTED.STAFF.filter((p) => p !== 'careplan.share_link'),
@@ -62,6 +64,8 @@ EXPECTED.ADMIN = [
   'auditlog.view',
   'careitem.manage',
 ];
+
+const ROLES = Object.keys(EXPECTED) as Role[];
 
 describe('permission map (one place for who may do what)', () => {
   it.each(Object.keys(EXPECTED) as Role[])('%s has exactly its permissions', (role) => {
@@ -82,8 +86,12 @@ describe('permission map (one place for who may do what)', () => {
 
   it('only ADMIN manages staff, schedules and settings, and reads the audit log', () => {
     for (const p of ['staff.manage', 'schedule.manage', 'settings.manage', 'auditlog.view'] as const) {
-      expect((['PATIENT', 'STAFF', 'DOCTOR', 'ADMIN'] as Role[]).filter((r) => can(r, p))).toEqual(['ADMIN']);
+      expect(ROLES.filter((r) => can(r, p))).toEqual(['ADMIN']);
     }
+  });
+
+  it('only an ENGINEER sees the evaluations, not even an ADMIN', () => {
+    for (const p of ['evaluation.view', 'evaluation.manage'] as const) expect(ROLES.filter((r) => can(r, p))).toEqual(['ENGINEER']);
   });
 
   // The doctor records outcomes; the admin's "everything" is clinic administration,
@@ -95,10 +103,10 @@ describe('permission map (one place for who may do what)', () => {
   });
 
   it('only a DOCTOR writes care plans; the front desk and admins see only their status', () => {
-    expect((['PATIENT', 'STAFF', 'DOCTOR', 'ADMIN'] as Role[]).filter((r) => can(r, 'careplan.write'))).toEqual(['DOCTOR']);
-    expect((['PATIENT', 'STAFF', 'DOCTOR', 'ADMIN'] as Role[]).filter((r) => can(r, 'careplan.view_own'))).toEqual(['PATIENT']);
-    expect((['PATIENT', 'STAFF', 'DOCTOR', 'ADMIN'] as Role[]).filter((r) => can(r, 'careitem.manage'))).toEqual(['ADMIN']);
-    expect((['PATIENT', 'STAFF', 'DOCTOR', 'ADMIN'] as Role[]).filter((r) => can(r, 'careplan.share_link'))).toEqual(['STAFF', 'DOCTOR']);
+    expect(ROLES.filter((r) => can(r, 'careplan.write'))).toEqual(['DOCTOR']);
+    expect(ROLES.filter((r) => can(r, 'careplan.view_own'))).toEqual(['PATIENT']);
+    expect(ROLES.filter((r) => can(r, 'careitem.manage'))).toEqual(['ADMIN']);
+    expect(ROLES.filter((r) => can(r, 'careplan.share_link'))).toEqual(['STAFF', 'DOCTOR']);
   });
 });
 
@@ -148,7 +156,7 @@ describe('every route declares its access', () => {
     ];
     expect(guards.some((g) => g === SessionGuard || g === StaffGuard)).toBe(true);
     // A patient route names a permission patients hold; a staff route one some staff role holds.
-    const holders: Role[] = guards.includes(SessionGuard) ? ['PATIENT'] : ['STAFF', 'DOCTOR', 'ADMIN'];
+    const holders: Role[] = guards.includes(SessionGuard) ? ['PATIENT'] : ['STAFF', 'DOCTOR', 'ADMIN', 'ENGINEER'];
     expect(access!.some((p) => holders.some((r) => can(r, p)))).toBe(true);
   });
 });

@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { Outlet, Route, Routes } from 'react-router';
 import { AdminApp } from './admin/AdminApp';
 import { AppProvider } from './app-context';
@@ -14,6 +15,9 @@ import { ResultsPage } from './pages/ResultsPage';
 import { TryPage } from './pages/TryPage';
 import { PageTitle } from './page-title';
 
+// Loaded only when opened: it brings its own data, saved test results.
+const DemoEvaluationsPage = lazy(() => import('./evaluations/DemoEvaluationsPage'));
+
 export function App() {
   return (
     <>
@@ -21,6 +25,7 @@ export function App() {
       <Routes>
         {/* Played in the browser alone: outside AppProvider, which asks the API who and where we are. */}
         <Route path="try" element={<TryPage />} />
+        <Route path="demo/evaluations" element={<Suspense fallback={<p className="p-6 text-ink-muted">Loading…</p>}><DemoEvaluationsPage /></Suspense>} />
         <Route
           element={
             <AppProvider>

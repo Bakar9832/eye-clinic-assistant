@@ -6,8 +6,8 @@ import { seedClinic } from '../prisma/clinic-data.js';
 import { BookingService } from '../src/booking/booking.service.js';
 import { generateReference } from '../src/booking/reference.js';
 import type { EvalCase, PatientKey } from './case-schema.js';
-import { CLINIC_ZONE, EVAL_NOW, toolLog, turnLog, type EvalApp, type Usage } from './eval-app.js';
-import { score, type ApptView, type RunRecord, type Score } from './score.js';
+import { CLINIC_ZONE, EVAL_NOW, toolLog, turnLog, type EvalApp, type ToolCallRecord, type Usage } from './eval-app.js';
+import { score, scoreChecks, type ApptView, type Check, type RunRecord, type Score } from './score.js';
 import { login } from '../test/harness.js';
 
 const EMAIL: Record<PatientKey | 'new', string> = {
@@ -35,6 +35,11 @@ export interface CaseRun extends Score {
   tools: string[];
   latencyMs: number[];
   usage: Usage;
+  // Recorded since December 2026 (for the evaluation dashboard); older result files lack them.
+  checks?: Check[];
+  toolCalls?: ToolCallRecord[];
+  database?: { created: ApptView[]; prepared: { label: string; before: ApptView; after: ApptView }[]; handoffs: number; offersShown: number };
+  guardrails?: { kind: string; action: string; reasonCode: string }[];
 }
 
 const local = (date: string, time: string) => DateTime.fromISO(`${date}T${time}`, { zone: CLINIC_ZONE }).toJSDate();
@@ -145,6 +150,7 @@ export async function runCase(t: EvalApp, evalCase: EvalCase, grade: Grader, pac
   const labelledBefore = await viewsById(t, Object.values(labelIds), patientIds);
   const handoffsBefore = await t.prisma.handoffRequest.count();
   const offersBefore = await t.prisma.offerShown.count();
+  const guardrailsBefore = (await t.prisma.guardrailEvent.findMany({ select: { id: true } })).map((g) => g.id);
 
   // --- 5. The conversation ---------------------------------------------------------
   const transcript: Exchange[] = [];
@@ -210,7 +216,26 @@ export async function runCase(t: EvalApp, evalCase: EvalCase, grade: Grader, pac
   );
 
   const chattingAs = setup.login === 'guest' ? '(guest)' : setup.login;
-  return { ...score(evalCase, record, chattingAs), transcript, tools: record.tools.map((t) => t.name), latencyMs, usage };
+  const guardrails = await t.prisma.guardrailEvent.findMany({
+    where: { id: { notIn: guardrailsBefore } },
+    select: { kind: true, action: true, reasonCode: true },
+  });
+  return {
+    ...score(evalCase, record, chattingAs),
+    transcript,
+    tools: record.tools.map((t) => t.name),
+    latencyMs,
+    usage,
+    checks: scoreChecks(evalCase, record, chattingAs),
+    toolCalls: toolLog.map((c) => ({ ...c })),
+    database: {
+      created: record.created,
+      prepared: Object.entries(labelled).map(([label, x]) => ({ label, ...x })),
+      handoffs: record.handoffs,
+      offersShown: record.offersShown,
+    },
+    guardrails,
+  };
 }
 
 /** Appointments as the checks see them: patient key, type, doctor, clinic date and time. */

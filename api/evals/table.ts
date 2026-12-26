@@ -16,8 +16,8 @@ const files = given.length
   ? given.map((f) => path.resolve(f))
   : fs
       .readdirSync(dir)
-      // Stopped runs (.incomplete.json) are never shown as results.
-      .filter((f) => /^(full|minimal)-.+\.json$/.test(f) && !f.endsWith('.incomplete.json'))
+      // Stopped runs (.incomplete.json) are never shown as results; artifacts have another shape.
+      .filter((f) => /^(full|minimal)-.+\.json$/.test(f) && !/\.(incomplete|artifact)\.json$/.test(f))
       .map((f) => path.join(dir, f));
 if (files.length === 0) throw new Error('No results yet: run npm run eval first.');
 

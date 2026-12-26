@@ -6,6 +6,7 @@ const FRONT_PAGE = 'Eye Clinic Assistant: the front desk that remembers what the
 
 const TITLES: [pattern: string, title: string][] = [
   ['/try', 'Try it yourself'],
+  ['/demo/evaluations', 'How the assistant is tested'],
   ['/assistant', 'Chat with the assistant'],
   ['/calendar', 'Book an appointment'],
   ['/my', 'My appointments'],
@@ -25,6 +26,7 @@ const TITLES: [pattern: string, title: string][] = [
   ['/admin/book', 'New booking · Staff'],
   ['/admin/settings', 'Settings · Staff'],
   ['/admin/audit', 'Audit log · Staff'],
+  ['/admin/evaluations/*', 'Evaluations · Staff'],
 ];
 
 export function titleOf(pathname: string): string {

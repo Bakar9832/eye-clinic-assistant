@@ -82,7 +82,7 @@ export function AuditPage() {
           Role
           <select aria-label="Role" value={draft.actorRole ?? ''} onChange={set('actorRole')} className={field}>
             <option value="">Any</option>
-            {['PATIENT', 'STAFF', 'DOCTOR', 'ADMIN'].map((r) => (
+            {['PATIENT', 'STAFF', 'DOCTOR', 'ADMIN', 'ENGINEER'].map((r) => (
               <option key={r}>{r}</option>
             ))}
           </select>

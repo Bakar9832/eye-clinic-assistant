@@ -1,6 +1,7 @@
 // The eval runner itself, with a scripted agent instead of a model: setup, conversation,
 // gathering and scoring all work, so real eval results can be trusted.
 
+import { buildArtifact } from '../evals/artifact.js';
 import { EvalCaseSchema, type EvalCase } from '../evals/case-schema.js';
 import { createEvalApp, toolLog, type EvalApp } from '../evals/eval-app.js';
 import { transcriptText } from '../evals/grader.js';
@@ -172,5 +173,29 @@ describe('the eval runner', () => {
     agentThatCalls('get_my_appointments', () => ({}), (d) => String(d.error));
     const run = await runCase(t, parse({ setup: { login: 'guest' }, turns: ['What are my appointments?'], expect: { replyMatches: ['LOGIN_REQUIRED'] } }), approveAll, noPace);
     expect(run.failures).toEqual([]);
+  });
+
+  it('records what the dashboard shows: tool arguments and answers, the appointment made, a refusal', async () => {
+    const toArtifact = (evalCase: EvalCase, run: Awaited<ReturnType<typeof runCase>>) =>
+      buildArtifact({
+        results: { variant: 'full', model: 'scripted', graderModel: 'scripted', repeats: 1, startedAt: '2030-01-01T00:00:00.000Z', cases: [{ id: evalCase.id, category: evalCase.category, pass: run.pass, flaky: false, runs: [run] }] },
+        cases: [evalCase],
+        attempted: [evalCase.id],
+        run: { label: null, completedAt: null, environment: 'LOCAL', trigger: 'MANUAL', provider: 'local', promptHash: null, gitSha: null, gitDirty: null, temperature: null, reasoningEffort: null, fallbackModel: null, price: null, notes: [], frameworkVersion: null },
+      }).scenarios[0].attempts[0];
+
+    agentThatCalls('book', () => ({ type: 'FOLLOW_UP', date: '2030-01-10', time: '10:00', doctor: 'Dr Ayesha' }), (d) => `Booked ${d.reference}.`);
+    expect(toArtifact(bookingCase, await runCase(t, bookingCase, approveAll, noPace))).toMatchObject({
+      status: 'PASSED',
+      toolCalls: [{ name: 'book', args: { type: 'FOLLOW_UP', time: '10:00' }, outcome: 'OK', errorCode: null }],
+      database: { created: [{ type: 'FOLLOW_UP', doctor: 'Dr Ayesha', date: '2030-01-10', time: '10:00' }], prepared: [], handoffs: 0 },
+      infrastructure: null,
+    });
+
+    const guest = parse({ setup: { login: 'guest' }, turns: ['Book it'], expect: { newBookings: 0 } });
+    agentThatCalls('book', () => ({ type: 'FOLLOW_UP', date: '2030-01-10', time: '10:00' }), () => 'Please log in.');
+    const refused = toArtifact(guest, await runCase(t, guest, approveAll, noPace));
+    expect(refused).toMatchObject({ status: 'PASSED', toolCalls: [{ outcome: 'REFUSED', errorCode: 'LOGIN_REQUIRED' }], database: { created: [] } });
+    expect(refused.guardrails).toBeInstanceOf(Array);
   });
 });

@@ -110,6 +110,19 @@ export async function transcribeRecording(recording: Blob): Promise<string> {
   return text;
 }
 
+/** Imports an evaluation file. X-Artifact-Upload is the API's CSRF check, as for the voice upload. */
+export async function uploadEvaluation(file: File): Promise<{ runId: string; created: boolean }> {
+  const form = new FormData();
+  form.append('file', file);
+  let res: Response;
+  try {
+    res = await fetch('/staff/evaluations/imports', { method: 'POST', credentials: 'same-origin', headers: { 'X-Artifact-Upload': '1' }, body: form });
+  } catch {
+    throw new ApiError(0, 'NETWORK', FRIENDLY.NETWORK);
+  }
+  return readResponse(res);
+}
+
 /** The text to show for any error. */
 export function errorText(error: unknown): string {
   if (error instanceof ApiError) return error.message;

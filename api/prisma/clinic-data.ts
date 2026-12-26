@@ -251,6 +251,7 @@ export async function seedClinic(prisma: PrismaClient, timezone: string) {
     { key: 'drBilal', email: 'dr.bilal@clinic.example', displayName: 'Dr Bilal', role: 'DOCTOR', resourceId: bilal.id },
     { key: 'reception', email: 'reception@clinic.example', displayName: 'Reception', role: 'STAFF' },
     { key: 'admin', email: 'admin@clinic.example', displayName: 'Clinic Admin', role: 'ADMIN' },
+    { key: 'engineer', email: 'engineer@clinic.example', displayName: 'Engineer', role: 'ENGINEER' },
   ] as const;
   const staff = {} as Record<(typeof staffData)[number]['key'], { id: string; email: string }>;
   for (const { key, ...data } of staffData) {

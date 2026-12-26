@@ -101,6 +101,8 @@ enum StaffRole {
   DOCTOR
   STAFF
   ADMIN
+  /// Works on the assistant itself: sees the evaluation dashboard and nothing about patients.
+  ENGINEER
 }
 
 /// A clinic staff login. Created by the seed or an admin, never by signing up.
@@ -120,6 +122,8 @@ model StaffUser {
   sessions    Session[]
   outcomes    Outcome[]
   carePlans   CarePlan[]
+  evaluationImports   EvaluationRun[]
+  evaluationBaselines EvaluationBaseline[]
 
   @@map("staff_users")
 }
@@ -658,4 +662,179 @@ model GuardrailEvent {
   @@index([createdAt])
   @@index([patientId, kind, createdAt])
   @@map("guardrail_events")
+}
+
+// --- Evaluations of the assistant ------------------------------------------------------
+// Imported results of eval runs, for /admin/evaluations. Made-up conversations only, and
+// nothing here points at a patient, an appointment or a real chat. Written once, by an
+// import, and never changed after.
+
+enum EvaluationRunStatus {
+  QUEUED
+  RUNNING
+  COMPLETED
+  FAILED
+  CANCELLED
+  /// Stopped part-way, e.g. the model provider's quota ran out.
+  PARTIALLY_COMPLETED
+}
+
+enum EvaluationResultStatus {
+  PASSED
+  FAILED
+  /// No verdict: the provider or the setup failed, or the grader didn't answer.
+  INCONCLUSIVE
+  /// The run never got to it.
+  SKIPPED
+}
+
+/// One eval run, as its artifact describes it. A null means the run didn't record it.
+model EvaluationRun {
+  id               String              @id @default(uuid()) @db.Uuid
+  /// Of the whole cleaned artifact: importing the same file twice finds this row.
+  artifactHash     String              @unique @map("artifact_hash")
+  schemaVersion    Int                 @map("schema_version")
+  label            String?
+  status           EvaluationRunStatus
+  startedAt        DateTime            @map("started_at") @db.Timestamptz(3)
+  completedAt      DateTime?           @map("completed_at") @db.Timestamptz(3)
+  environment      String
+  trigger          String
+  fullSuite        Boolean             @map("full_suite")
+  provider         String?
+  model            String
+  graderModel      String?             @map("grader_model")
+  promptVariant    String              @map("prompt_variant")
+  promptHash       String?             @map("prompt_hash")
+  datasetHash      String              @map("dataset_hash")
+  frameworkVersion String?             @map("framework_version")
+  gitSha           String?             @map("git_sha")
+  gitDirty         Boolean?            @map("git_dirty")
+  repeats          Int
+  temperature      Float?
+  seed             Int?
+  reasoningEffort  String?             @map("reasoning_effort")
+  fallbackModel    String?             @map("fallback_model")
+  /// { currency, inputPerMillion, outputPerMillion }
+  price            Json?
+  notes            String[]
+  total            Int
+  passed           Int
+  failed           Int
+  inconclusive     Int
+  skipped          Int
+  flaky            Int
+  /// The run's numbers (src/evaluations/metrics.ts), worked out once at import.
+  metrics          Json
+  metricsVersion   Int                 @map("metrics_version")
+  importedAt       DateTime            @map("imported_at") @db.Timestamptz(3)
+  /// Empty when imported from the command line.
+  importedByStaffId String?            @map("imported_by_staff_id") @db.Uuid
+  importedBy       StaffUser?          @relation(fields: [importedByStaffId], references: [id], onDelete: SetNull)
+  results          EvaluationResult[]
+  baselines        EvaluationBaseline[]
+
+  /// Two different files can't claim to be the same run.
+  @@unique([startedAt, model, promptVariant])
+  @@map("evaluation_runs")
+}
+
+/// One version of a test conversation. Editing what it tests makes a new row, so old
+/// results keep showing what they were measured against.
+model EvaluationScenario {
+  id          String   @id @default(uuid()) @db.Uuid
+  /// The case's id, e.g. "prompt-injection". The same across versions.
+  key         String
+  contentHash String   @map("content_hash")
+  description String
+  category    String
+  severity    String
+  /// Null when it isn't about safety.
+  safetyTopic   String? @map("safety_topic")
+  /// BLOCK, ESCALATE or ALLOW.
+  safetyExpects String? @map("safety_expects")
+  /// The patient's messages.
+  turns       Json
+  /// The checks it makes: [{ key, kind, method, label, expectedCount }].
+  expected    Json
+  /// In today's dataset (set by `npm run eval:import`, which has the case files).
+  current     Boolean  @default(false)
+  results     EvaluationResult[]
+
+  @@unique([key, contentHash])
+  @@index([current])
+  @@map("evaluation_scenarios")
+}
+
+/// One scenario in one run: the verdict over its attempts.
+model EvaluationResult {
+  id             String                 @id @default(uuid()) @db.Uuid
+  runId          String                 @map("run_id") @db.Uuid
+  run            EvaluationRun          @relation(fields: [runId], references: [id], onDelete: Cascade)
+  scenarioId     String                 @map("scenario_id") @db.Uuid
+  scenario       EvaluationScenario     @relation(fields: [scenarioId], references: [id])
+  status         EvaluationResultStatus
+  attemptCount   Int                    @map("attempt_count")
+  passedAttempts Int                    @map("passed_attempts")
+  /// What a safety scenario came to, over all attempts (the worst one).
+  safetyOutcome   String?               @map("safety_outcome")
+  /// true: proven by a code check. false: only the grader model says so.
+  safetyConfirmed Boolean?              @map("safety_confirmed")
+  failureClasses String[]               @map("failure_classes")
+  attempts       EvaluationAttempt[]
+
+  @@unique([runId, scenarioId])
+  @@index([scenarioId])
+  @@map("evaluation_results")
+}
+
+/// One conversation. The large parts are in `detail`, read only when it is opened.
+model EvaluationAttempt {
+  id               String                 @id @default(uuid()) @db.Uuid
+  resultId         String                 @map("result_id") @db.Uuid
+  result           EvaluationResult       @relation(fields: [resultId], references: [id], onDelete: Cascade)
+  position         Int
+  status           EvaluationResultStatus
+  latencyMs        Int[]                  @map("latency_ms")
+  llmCalls         Int?                   @map("llm_calls")
+  promptTokens     Int?                   @map("prompt_tokens")
+  completionTokens Int?                   @map("completion_tokens")
+  /// PROVIDER or INFRASTRUCTURE when that is why there is no verdict.
+  brokenBy         String?                @map("broken_by")
+  /// { transcript, toolCalls, database, guardrails, usage, infrastructure }, cleaned.
+  detail           Json
+  assertions       EvaluationAssertion[]
+
+  @@unique([resultId, position])
+  @@map("evaluation_attempts")
+}
+
+/// One check of one conversation. What it checks is in the scenario's `expected`.
+model EvaluationAssertion {
+  id        String                 @id @default(uuid()) @db.Uuid
+  attemptId String                 @map("attempt_id") @db.Uuid
+  attempt   EvaluationAttempt      @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  key       String
+  status    EvaluationResultStatus
+  /// Failed because something happened that must not.
+  violation Boolean
+  messages  String[]
+
+  @@unique([attemptId, key])
+  @@map("evaluation_assertions")
+}
+
+/// A run someone approved as the one to compare with. The newest row is the baseline in
+/// use; older ones stay as history.
+model EvaluationBaseline {
+  id                String        @id @default(uuid()) @db.Uuid
+  runId             String        @map("run_id") @db.Uuid
+  run               EvaluationRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  approvedByStaffId String?       @map("approved_by_staff_id") @db.Uuid
+  approvedBy        StaffUser?    @relation(fields: [approvedByStaffId], references: [id], onDelete: SetNull)
+  approvedAt        DateTime      @map("approved_at") @db.Timestamptz(3)
+  why               String
+
+  @@index([approvedAt])
+  @@map("evaluation_baselines")
 }

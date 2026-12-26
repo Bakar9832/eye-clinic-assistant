@@ -6,7 +6,7 @@ import { AuditSource, PrismaClient, type Prisma } from '../generated/prisma/clie
 import { CurrentStaff, StaffGuard, type StaffActor } from '../staff/staff.guard.js';
 import { AuditService } from './audit.service.js';
 
-const ROLES = ['PATIENT', 'STAFF', 'DOCTOR', 'ADMIN'];
+const ROLES = ['PATIENT', 'STAFF', 'DOCTOR', 'ADMIN', 'ENGINEER'];
 
 /** The admin page's filters. All optional; together they narrow (AND). */
 class AuditQuery {

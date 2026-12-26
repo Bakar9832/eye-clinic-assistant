@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { CalendarDays, CalendarPlus, Glasses, Inbox, ScrollText, Settings, ShieldCheck, Users, type LucideIcon } from 'lucide-react';
+import { CalendarDays, CalendarPlus, FlaskConical, Glasses, Inbox, ScrollText, Settings, ShieldCheck, Users, type LucideIcon } from 'lucide-react';
+import { lazy, Suspense } from 'react';
 import { NavLink, Navigate, Outlet, Route, Routes, useNavigate } from 'react-router';
 import { api } from '../api/client';
 import { useApp } from '../app-context';
@@ -18,6 +19,9 @@ import { SettingsPage } from './SettingsPage';
 import { StaffSetupPage } from './StaffSetupPage';
 import { allowed, useStaffMe } from './staff-api';
 
+/** Loaded only for the engineers who may open it. */
+const EvaluationsApp = lazy(() => import('../evaluations/EvaluationsApp'));
+
 /**
  * The permission each section needs (any one of them). The list comes from the server's
  * map via /staff/me, and the API refuses the same things; this only hides what won't work.
@@ -32,6 +36,7 @@ const SECTIONS: { to: string; label: string; icon: LucideIcon; needs: string[] }
   { to: '/admin/book', label: 'New booking', icon: CalendarPlus, needs: ['appointment.book_for_patient'] },
   { to: '/admin/settings', label: 'Settings', icon: Settings, needs: ['settings.manage'] },
   { to: '/admin/audit', label: 'Audit log', icon: ScrollText, needs: ['auditlog.view'] },
+  { to: '/admin/evaluations', label: 'Evaluations', icon: FlaskConical, needs: ['evaluation.view'] },
 ];
 
 export function AdminApp() {
@@ -40,18 +45,30 @@ export function AdminApp() {
       <Route path="login" element={<AdminLoginPage />} />
       <Route path="setup" element={<StaffSetupPage />} />
       <Route element={<AdminLayout />}>
-        <Route index element={<Only needs={SCHEDULE}><SchedulePage /></Only>} />
+        <Route index element={<Home />} />
         <Route path="handoffs" element={<Only needs={['task.manage']}><HandoffsPage /></Only>} />
         <Route path="guardrails" element={<Only needs={['guardrails.view']}><GuardrailsPage /></Only>} />
         <Route path="glasses" element={<Only needs={['glasses.manage']}><GlassesPage /></Only>} />
         <Route path="book" element={<Only needs={['appointment.book_for_patient']}><NewBookingPage /></Only>} />
         <Route path="settings" element={<Only needs={['settings.manage']}><SettingsPage /></Only>} />
         <Route path="audit" element={<Only needs={['auditlog.view']}><AuditPage /></Only>} />
+        <Route path="evaluations/*" element={<Only needs={['evaluation.view']}><Suspense fallback={<p className="text-ink-muted">Loading…</p>}><EvaluationsApp /></Suspense></Only>} />
         <Route path="patients" element={<Only needs={['patient.search']}><PatientsPage /></Only>} />
         <Route path="patients/:id" element={<Only needs={['patient.view_profile']}><PatientPage /></Only>} />
       </Route>
       <Route path="*" element={<NotFoundPage />} />
     </Routes>
+  );
+}
+
+/** An engineer has no schedule: their first page is the evaluations. */
+function Home() {
+  const staff = useStaffMe();
+  if (allowed(staff, 'evaluation.view') && !allowed(staff, ...SCHEDULE)) return <Navigate to="/admin/evaluations" replace />;
+  return (
+    <Only needs={SCHEDULE}>
+      <SchedulePage />
+    </Only>
   );
 }
 
@@ -94,7 +111,8 @@ function AdminLayout() {
             <NavLink
               key={s.to}
               to={s.to}
-              end
+              // Evaluations has pages of its own below it.
+              end={s.to !== '/admin/evaluations'}
               className={({ isActive }) =>
                 `flex shrink-0 items-center gap-2.5 rounded-lg px-3 py-2 whitespace-nowrap ${isActive ? 'bg-accent-soft font-medium text-accent' : 'text-ink-muted hover:bg-slate-100 hover:text-ink'}`
               }

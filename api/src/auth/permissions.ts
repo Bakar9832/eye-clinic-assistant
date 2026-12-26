@@ -19,7 +19,7 @@ export type Role = 'PATIENT' | StaffRole;
  */
 export const PERMISSIONS = {
   // Anyone logged in, about their own account (who am I, log out).
-  'account.self': ['PATIENT', 'STAFF', 'DOCTOR', 'ADMIN'],
+  'account.self': ['PATIENT', 'STAFF', 'DOCTOR', 'ADMIN', 'ENGINEER'],
 
   // Patients, about themselves only.
   'appointment.view_own': ['PATIENT'],
@@ -66,6 +66,11 @@ export const PERMISSIONS = {
   'auditlog.view': ['ADMIN'],
   // The clinic's list of non-prescription care items doctors pick from.
   'careitem.manage': ['ADMIN'],
+
+  // How well the assistant itself works. Its own role: engineers see no patient, and
+  // clinic admins, doctors and the front desk don't see this.
+  'evaluation.view': ['ENGINEER'],
+  'evaluation.manage': ['ENGINEER'],
 } as const satisfies Record<string, readonly Role[]>;
 
 export type Permission = keyof typeof PERMISSIONS;
