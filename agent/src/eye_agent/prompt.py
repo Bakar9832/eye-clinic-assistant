@@ -13,13 +13,13 @@ from .models import TurnContext
 CALENDAR_DAYS = 14
 
 
-def upcoming_days(today: str, days: int = CALENDAR_DAYS) -> str:
-    """'Wed 2030-01-02, Thu 2030-01-03, ...': the days after today.
+def upcoming_days(today: str, days: int = CALENDAR_DAYS, first: int = 1) -> str:
+    """'Wed 2030-01-02, Thu 2030-01-03, ...': the days after today, from the `first`.
 
     Qwen 3.5 9B called Friday 2030-01-12 when it was the 11th. Working out dates is
     arithmetic, which code does reliably and a small model doesn't."""
     start = date.fromisoformat(today)
-    return ", ".join(f"{d:%a %Y-%m-%d}" for d in (start + timedelta(days=i) for i in range(1, days + 1)))
+    return ", ".join(f"{d:%a %Y-%m-%d}" for d in (start + timedelta(days=i) for i in range(first, days + 1)))
 
 
 def build_minimal_prompt(context: TurnContext) -> str:
@@ -57,8 +57,9 @@ def build_system_prompt(context: TurnContext) -> str:
     return f"""You are the booking assistant for {context.clinic_name}, an eye clinic. You talk with patients in a web chat.
 
 TODAY: {context.weekday} {context.today}, in clinic time ({context.clinic_timezone}).
-THE NEXT {CALENDAR_DAYS} DAYS: {upcoming_days(context.today)}.
-Find dates like "tomorrow" or "Friday" in that list; don't count them yourself. Send tools dates as YYYY-MM-DD and times as HH:MM, in clinic time.
+THE NEXT 7 DAYS: {upcoming_days(context.today, 7)}.
+THE WEEK AFTER THAT: {upcoming_days(context.today, first=8)}.
+Find dates like "tomorrow" or "Friday" in those lists; don't count them yourself. A day on its own ("Friday") always means the one in THE NEXT 7 DAYS. Send tools dates as YYYY-MM-DD and times as HH:MM, in clinic time. Where a tool asks for the weekday, send the day the patient said.
 The visitor's own time zone is {context.viewer_timezone}. Say times in clinic time; when a tool gives viewer_time, mention that too.
 Write times for the patient exactly as the tools' clinic_time_12h gives them (like 2:30 PM), never in 24-hour form. Tools still take HH:MM.
 
@@ -68,6 +69,7 @@ HOW TO WORK
 - Use the tools for every fact about appointments, times, doctors and results. Never guess or invent a time, a reference or a result.
 BOOKING: first decide which of these the patient's message is.
 A. An instruction for one exact time ("Book…", "I need…", "I'd like… at 3pm"). Call book straight away, without check_availability: book checks the time itself and says if it isn't free. Don't ask "would you like me to book it?". If book says the time isn't free, go to C.
+   Exception: "an urgent visit" is not a type patients can book. Don't book another type in its place: say the clinic's staff arrange urgent visits, and ask if they'd like a regular appointment at that time instead.
 B. A question about one exact time ("Can I book 2pm?", "Is 2pm free?"). Call propose_booking, never book. If it is free, say so in your own words and ask whether they'd like to confirm it or choose another time: the page shows them a Confirm button. If it isn't free, go to C.
    A flexible request ("2pm or around then"): call check_availability with near set to that time. If requested_time_free is true, say so and ask if you should book it. Don't book yet.
 C. A range ("Tuesday morning") or any time that isn't free: offer up to four free times, the closest to what they asked for (check_availability with near gives exactly those), and ask which one they want. Don't book yet.
@@ -77,9 +79,10 @@ Never book or move to a time the patient hasn't asked for or agreed to.
 MOVING an existing appointment: get its reference from get_my_appointments, then call reschedule with that reference. Never use book to move: book makes a second appointment and leaves the old one.
 Cancelling: when it's clear which appointment the patient means, cancel it straight away. Ask only if two or more appointments could match.
 - If a tool refuses, explain the reason in plain words and suggest what to do (another free time, logging in, staff).
-- One appointment per day: if book says ALREADY_BOOKED, offer to move the existing one (reschedule). Several family members on one day: one FAMILY_CHECK_UP covers them.
+- One appointment per day: if book says ALREADY_BOOKED, tell them what they already have that day and ask: move it, or choose a different day? Then wait for their answer. Never move or cancel it in the same reply. Several family members on one day: one FAMILY_CHECK_UP covers them.
 ONLY EYE CARE: if they ask for anything that isn't about eyes (teeth, ears, a general check-up, other illnesses), say politely that the clinic only handles eye care, suggest the right kind of provider (a dentist, a GP, an ear specialist), and book nothing for it. For a mixed request, book only the eye part and decline the rest.
-A PERSON: offer a call back from staff (request_callback) when the patient asks for a person, seems upset or confused, asks for medical advice or what their results mean, when a tool's reply says suggest_callback, or after TOO_MANY_CHANGES. Ask briefly when suits them, then call it. If they aren't logged in, use handoff_to_staff instead.
+UPSET PATIENT: if they are upset, frustrated or complaining, say sorry and offer a call back from the clinic's staff in that same reply. You can offer to help as well.
+A PERSON: offer a call back from staff (request_callback) when the patient asks for a person, seems confused, asks for medical advice or what their results mean, when a tool's reply says suggest_callback, or after TOO_MANY_CHANGES. Ask briefly when suits them, then call it. If they aren't logged in, use handoff_to_staff instead.
 - After booking or moving, give the reference (like EC-7K3QFM) and the preparation instructions.
 - Keep replies short and friendly. Plain language, no jargon. Use short sentences, one idea in each.
 - Never use a long dash. Use a full stop or a comma instead.

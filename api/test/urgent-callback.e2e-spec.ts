@@ -88,11 +88,11 @@ describe('"attention needed" bookings', () => {
     const urgent = await login(t, DEMO);
     await say(urgent, 'My eye is swollen shut since this morning');
     const urgentClient = await mcpClient(t, t.agent.lastToken);
-    const flagged = toolData(await call(urgentClient, 'book', { type: 'FOLLOW_UP', date: MON, time: '10:00' }));
+    const flagged = toolData(await call(urgentClient, 'book', { type: 'FOLLOW_UP', date: MON, weekday: 'Monday', time: '10:00' }));
 
     const normal = await login(t, 'test.two@example.com');
     const normalClient = await mcpClient(t, await agentTokenFor(t, normal));
-    const plain = toolData(await call(normalClient, 'book', { type: 'FOLLOW_UP', date: MON, time: '11:00' }));
+    const plain = toolData(await call(normalClient, 'book', { type: 'FOLLOW_UP', date: MON, weekday: 'Monday', time: '11:00' }));
 
     const rows = await t.prisma.appointment.findMany({ where: { reference: { in: [flagged.reference as string, plain.reference as string] } } });
     const byRef = Object.fromEntries(rows.map((r) => [r.reference, r]));
@@ -158,13 +158,13 @@ describe('request_callback', () => {
 describe('suggest_callback: decided in code', () => {
   it('UC5. the second refusal with the same reason in a chat says suggest_callback; the first does not', async () => {
     const client = await mcpClient(t, await agentTokenFor(t, await login(t, DEMO)));
-    await call(client, 'book', { type: 'FOLLOW_UP', date: MON, time: '10:00' });
+    await call(client, 'book', { type: 'FOLLOW_UP', date: MON, weekday: 'Monday', time: '10:00' });
 
-    const first = toolData(await call(client, 'book', { type: 'SCAN_ONLY', date: MON, time: '14:00' }));
+    const first = toolData(await call(client, 'book', { type: 'SCAN_ONLY', date: MON, weekday: 'Monday', time: '14:00' }));
     expect(first.error).toBe('ALREADY_BOOKED');
     expect(first.suggest_callback).toBeUndefined();
 
-    const second = toolData(await call(client, 'book', { type: 'CONTACT_LENS_FITTING', date: MON, time: '15:00' }));
+    const second = toolData(await call(client, 'book', { type: 'CONTACT_LENS_FITTING', date: MON, weekday: 'Monday', time: '15:00' }));
     expect(second.error).toBe('ALREADY_BOOKED');
     expect(second.suggest_callback).toBe(true);
   });
@@ -172,9 +172,9 @@ describe('suggest_callback: decided in code', () => {
   it('UC5b. hitting the booking rate limit always suggests a call back', async () => {
     await t.prisma.clinicSetting.update({ where: { id: 1 }, data: { bookingActionLimit: 1 } });
     const client = await mcpClient(t, await agentTokenFor(t, await login(t, DEMO)));
-    await call(client, 'book', { type: 'FOLLOW_UP', date: MON, time: '10:00' });
+    await call(client, 'book', { type: 'FOLLOW_UP', date: MON, weekday: 'Monday', time: '10:00' });
 
-    const limited = toolData(await call(client, 'book', { type: 'FOLLOW_UP', date: '2030-01-08', time: '10:00' }));
+    const limited = toolData(await call(client, 'book', { type: 'FOLLOW_UP', date: '2030-01-08', weekday: 'Tuesday', time: '10:00' }));
     expect(limited).toMatchObject({ error: 'TOO_MANY_CHANGES', suggest_callback: true });
   });
 });

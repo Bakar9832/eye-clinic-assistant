@@ -79,7 +79,7 @@ describe('who, where from, before and after', () => {
   it('AU2. the same booking through the chat agent is logged with source AGENT', async () => {
     const browser = await login(t, DEMO);
     const client = await mcpClient(t, await agentTokenFor(t, browser));
-    await client.callTool({ name: 'book', arguments: { type: 'FOLLOW_UP', date: DAY, time: '10:00', doctor: 'ayesha' } });
+    await client.callTool({ name: 'book', arguments: { type: 'FOLLOW_UP', date: DAY, weekday: 'Monday', time: '10:00', doctor: 'ayesha' } });
 
     const appointment = await t.prisma.appointment.findFirstOrThrow({ where: { patientId: clinic.patients.demo.id } });
     const [entry] = await entriesFor(appointment.id);

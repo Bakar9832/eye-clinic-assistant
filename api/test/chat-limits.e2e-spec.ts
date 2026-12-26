@@ -85,7 +85,7 @@ describe('stalled conversations', () => {
 
     t.clock.advanceMinutes(1);
     const client = await mcpClient(t, t.agent.lastToken);
-    await client.callTool({ name: 'book', arguments: { type: 'FOLLOW_UP', date: '2030-01-07', time: '10:00' } });
+    await client.callTool({ name: 'book', arguments: { type: 'FOLLOW_UP', date: '2030-01-07', weekday: 'Monday', time: '10:00' } });
 
     t.clock.advanceMinutes(1);
     await say(browser, 'Thanks! One more question', id).expect(200);

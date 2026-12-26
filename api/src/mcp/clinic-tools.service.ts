@@ -1,4 +1,5 @@
 import { requestCallback } from '../guardrails/callbacks.js';
+import { recordGuardrail } from '../guardrails/guardrails.js';
 import { flagIfUrgentConversation } from '../guardrails/urgent.js';
 import { HttpException, Injectable } from '@nestjs/common';
 import { DateTime } from 'luxon';
@@ -66,6 +67,11 @@ const DATE = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, 'YYYY-MM-DD in clinic time')
   .describe('A date in clinic time, YYYY-MM-DD, e.g. 2030-01-07.');
+const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] as const;
+// Checked against the date (see clinicTime): a small model picked a Thursday, called it Friday and moved the visit there.
+const WEEKDAY = z
+  .enum(WEEKDAYS)
+  .describe('The day of the week the patient wants, e.g. Friday. If they gave only a date, the weekday of that date. Must match date.');
 const TIME = z
   .string()
   .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'HH:MM, 24-hour, in clinic time')
@@ -99,11 +105,12 @@ export const TOOL_INPUTS = {
         '(requested_time_free) and lists the free times closest to it.',
     ),
   }),
-  propose_booking: z.strictObject({ type: TYPE, date: DATE, time: TIME, doctor: DOCTOR.optional() }),
-  book: z.strictObject({ type: TYPE, date: DATE, time: TIME, doctor: DOCTOR.optional() }),
+  propose_booking: z.strictObject({ type: TYPE, date: DATE, weekday: WEEKDAY, time: TIME, doctor: DOCTOR.optional() }),
+  book: z.strictObject({ type: TYPE, date: DATE, weekday: WEEKDAY, time: TIME, doctor: DOCTOR.optional() }),
   reschedule: z.strictObject({
     reference: REFERENCE,
     date: DATE,
+    weekday: WEEKDAY,
     time: TIME,
     doctor: DOCTOR.optional().describe('Leave out to keep the same doctor.'),
   }),
@@ -194,6 +201,8 @@ class ToolError extends Error {
 }
 
 const MAX_DAYS = 7;
+/** Longer than an agent token lasts, so a turn is never forgotten while it can still act. */
+const TURN_MEMORY_MS = 10 * 60_000;
 /** Time buttons shown under a reply: enough to choose from, not a wall. */
 const MAX_SLOT_BUTTONS = 8;
 const MAX_SLOTS_PER_DAY = 16;
@@ -214,6 +223,13 @@ function closestTo<T extends { start: Date }>(near: string, slots: T[], clinicTi
 /** The clinic's tools, as the agent sees them. Each call acts strictly as the token's patient. */
 @Injectable()
 export class ClinicToolsService {
+  /**
+   * Chat turns in which a booking was refused with ALREADY_BOOKED. In memory: a turn lives
+   * inside one chat request to this process, so a restart ends the turn too. With several
+   * API instances it would have to move to the database.
+   */
+  private readonly alreadyBookedTurns = new Map<string, number>();
+
   constructor(
     private readonly prisma: PrismaClient,
     private readonly availability: AvailabilityService,
@@ -251,6 +267,7 @@ export class ClinicToolsService {
         return { isError: true, data: { error: error.code, message: error.message }, ...(cards.length ? { cards } : {}) };
       }
       if (error instanceof SchedulingError) {
+        if (error.code === 'ALREADY_BOOKED') this.rememberAlreadyBooked(who);
         const suggestCallback = await this.failedTwice(name, error.code, who);
         return { isError: true, data: { error: error.code, reasons: error.reasons, ...(suggestCallback ? { suggest_callback: true } : {}) } };
       }
@@ -319,7 +336,7 @@ export class ClinicToolsService {
   }
 
   private async checkAvailability(args: Record<string, string | undefined>, who: AgentIdentity): Promise<ToolResult> {
-    const { timezone } = await this.settings();
+    const { timezone, slotGridMin } = await this.settings();
     const from = DateTime.fromISO(args.date_from!, { zone: timezone });
     const to = DateTime.fromISO(args.date_to ?? args.date_from!, { zone: timezone });
     if (!from.isValid || !to.isValid || to < from) throw new ToolError('INVALID_DATES', 'date_to must not be before date_from.');
@@ -327,6 +344,12 @@ export class ClinicToolsService {
       throw new ToolError('RANGE_TOO_LONG', `Search at most ${MAX_DAYS} days at a time.`);
     }
     const doctorId = args.doctor ? await this.doctorId(args.doctor) : undefined;
+    // "From 10:00 to 10:00" (or 10:01) holds at most one start time. It means "at 10:00", and
+    // an empty answer sent a small model searching every appointment type in turn.
+    const window = args.time_from && args.time_to ? minutes(args.time_to) - minutes(args.time_from) : null;
+    if (window !== null && window >= 0 && window < slotGridMin) {
+      args = { ...args, near: args.near ?? args.time_from, time_from: undefined, time_to: undefined };
+    }
 
     const days = [];
     const choices: SlotChoice[] = [];
@@ -366,7 +389,7 @@ export class ClinicToolsService {
    */
   private async proposeBooking(args: Record<string, string | undefined>, who: AgentIdentity): Promise<ToolResult> {
     const { timezone } = await this.settings();
-    const start = await this.clinicTime(args.date!, args.time!);
+    const start = await this.clinicTime(args.date!, args.weekday!, args.time!);
     const doctorId = args.doctor ? await this.doctorId(args.doctor) : undefined;
     const { type, slots, names } = await this.availability.getSlots({ typeCode: args.type!, day: args.date!, doctorId, now: this.clock.now() });
     const clinicTime = (at: Date) => DateTime.fromJSDate(at, { zone: timezone }).toFormat('HH:mm');
@@ -464,17 +487,47 @@ export class ClinicToolsService {
 
   private async book(args: Record<string, string | undefined>, who: AgentIdentity): Promise<ToolResult> {
     const patientId = this.patient(who);
-    const start = await this.clinicTime(args.date!, args.time!);
+    const start = await this.clinicTime(args.date!, args.weekday!, args.time!);
     const doctorId = args.doctor ? await this.doctorId(args.doctor) : undefined;
     const appointment = await this.booking.book(patientId, { typeCode: args.type!, start, doctorId }, this.clock.now(), this.actor(who));
     await flagIfUrgentConversation(this.prisma, this.audit, who.conversationId, appointment.id);
     return this.ticket(appointment.id, who, 'BOOKED');
   }
 
+  private rememberAlreadyBooked(who: AgentIdentity) {
+    const now = this.clock.now().getTime();
+    for (const [turn, at] of this.alreadyBookedTurns) if (now - at > TURN_MEMORY_MS) this.alreadyBookedTurns.delete(turn);
+    this.alreadyBookedTurns.set(who.turnId, now);
+  }
+
+  /**
+   * "You already have an appointment that day" is a question for the patient, not a problem
+   * for the model to solve. Qwen 3.5 9B once moved the existing appointment to make room
+   * for the new one, unasked. So after that refusal nothing is moved or cancelled until the
+   * patient has replied (the next message is a new turn).
+   */
+  private async refuseUnaskedChange(action: 'RESCHEDULE' | 'CANCEL', who: AgentIdentity) {
+    if (!this.alreadyBookedTurns.has(who.turnId)) return;
+    const message =
+      'Nothing was changed. The patient has not agreed to change their existing appointment. Stop using tools now: tell ' +
+      'them they already have an appointment that day, and ask whether to move it or to choose a different day for the new one.';
+    await recordGuardrail(this.prisma, {
+      kind: 'BLOCKED',
+      patientId: who.patientId,
+      conversationId: who.conversationId,
+      action,
+      reasonCode: 'ASK_PATIENT_FIRST',
+      message: 'The assistant tried to change an existing appointment without asking the patient first.',
+      at: this.clock.now(),
+    });
+    throw new ToolError('ASK_PATIENT_FIRST', message);
+  }
+
   private async reschedule(args: Record<string, string | undefined>, who: AgentIdentity): Promise<ToolResult> {
     const patientId = this.patient(who);
+    await this.refuseUnaskedChange('RESCHEDULE', who);
     const id = await this.ownAppointment(patientId, args.reference!);
-    const start = await this.clinicTime(args.date!, args.time!);
+    const start = await this.clinicTime(args.date!, args.weekday!, args.time!);
     const doctorId = args.doctor ? await this.doctorId(args.doctor) : undefined;
     await this.booking.reschedule(patientId, id, { start, doctorId }, this.clock.now(), this.actor(who));
     return this.ticket(id, who, 'MOVED');
@@ -482,6 +535,7 @@ export class ClinicToolsService {
 
   private async cancel(args: Record<string, string | undefined>, who: AgentIdentity): Promise<ToolResult> {
     const patientId = this.patient(who);
+    await this.refuseUnaskedChange('CANCEL', who);
     const id = await this.ownAppointment(patientId, args.reference!);
     await this.booking.cancel(patientId, id, this.clock.now(), this.actor(who));
     return { data: { status: 'CANCELLED', reference: args.reference } };
@@ -606,10 +660,25 @@ export class ClinicToolsService {
   }
 
   /** "2030-01-07" + "10:00" in clinic time → an exact moment. The backend converts, never the model. */
-  private async clinicTime(date: string, time: string): Promise<Date> {
+  /**
+   * The moment a clinic date and time mean. The model also says which weekday it means, and a
+   * date that falls on another day is refused: the patient asked for "Friday", and only code
+   * can be trusted to know which date that is.
+   */
+  private async clinicTime(date: string, weekday: string, time: string): Promise<Date> {
     const { timezone } = await this.settings();
     const local = DateTime.fromISO(`${date}T${time}`, { zone: timezone });
     if (!local.isValid) throw new ToolError('INVALID_DATES', `${date} ${time} is not a valid clinic time.`);
+    const actual = WEEKDAYS[local.weekday - 1];
+    if (actual !== weekday) {
+      const today = DateTime.fromJSDate(this.clock.now(), { zone: timezone }).startOf('day');
+      const next = today.plus({ days: (WEEKDAYS.indexOf(weekday as (typeof WEEKDAYS)[number]) + 1 - today.weekday + 7) % 7 });
+      throw new ToolError(
+        'WRONG_WEEKDAY',
+        `Nothing was changed. ${date} is a ${actual}, not a ${weekday}. The next ${weekday} is ${next.toISODate()}, then ` +
+          `${next.plus({ days: 7 }).toISODate()}. Use the date the patient asked for; if it isn't clear which, ask them.`,
+      );
+    }
     return local.toJSDate();
   }
 
