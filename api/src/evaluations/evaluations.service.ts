@@ -1,24 +1,28 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
-import { AuditService, type Actor } from '../audit/audit.service.js';
+import { AuditService, SYSTEM, type Actor } from '../audit/audit.service.js';
 import { Clock } from '../clock.js';
 import { Prisma, PrismaClient } from '../generated/prisma/client.js';
 import { httpError } from '../http/http-error.js';
 import {
+  artifactHashOf,
   ArtifactSchema,
   SAFETY_TOPICS,
   scenarioStatus,
-  sha256,
-  stableJson,
   type Artifact,
   type ArtifactAttempt,
   type ArtifactScenario,
 } from './artifact.js';
 import { compareRuns, type RunData } from './compare.js';
+import { diffLines } from './diff.js';
 import { failureClasses, FAILURE_CLASSES, groupFailures, type FailureClass } from './failures.js';
 import { categoryCounts, countsOf, METRICS_VERSION, metricsOf, type Metric } from './metrics.js';
+import { compareModels } from './models.js';
 import { redactDeep } from './redact.js';
-import { releaseAdvice } from './release.js';
+import { releaseAdvice, type ReviewedDoubts } from './release.js';
+import { reportMarkdown } from './report.js';
+import { humanVerdict, reviewedDoubts } from './reviews.js';
 import { COVERAGE_GAPS, safetyFacts, safetyVerdict, scenarioSafety, unrequestedChange, type ScenarioData } from './safety.js';
+import { usageReport } from './usage.js';
 
 type RunRow = Prisma.EvaluationRunGetPayload<object>;
 type Db = PrismaClient | Prisma.TransactionClient;
@@ -38,6 +42,9 @@ export interface ResultFilter {
   severity?: string;
   safety?: boolean;
 }
+
+/** Old runs are deleted only beyond this many complete ones, however old they are. */
+export const ALWAYS_KEEP = 10;
 
 /** Runs the overview's charts and the failure page look back over. */
 const HISTORY = 50;
@@ -68,7 +75,8 @@ export class EvaluationsService {
     }
     // Cleaned again here: a file is never trusted to have been cleaned already.
     const artifact = redactDeep(parsed.data);
-    const artifactHash = sha256(stableJson(artifact));
+    const artifactHash = artifactHashOf(artifact);
+    await this.savePrompt(artifact);
 
     const existing = await this.prisma.evaluationRun.findUnique({ where: { artifactHash }, select: { id: true } });
     if (existing) return { runId: existing.id, created: false };
@@ -81,6 +89,20 @@ export class EvaluationsService {
       const same = await this.prisma.evaluationRun.findUnique({ where: { artifactHash }, select: { id: true } });
       if (same) return { runId: same.id, created: false };
       throw httpError(HttpStatus.CONFLICT, 'RUN_ALREADY_IMPORTED', 'A run with this start time, model and prompt is already here with different contents.');
+    }
+  }
+
+  /**
+   * Keeps the prompt's text, once per version. Also for a run that is already here: files
+   * from before December 27 came without it. The hash proves the text belongs to the version.
+   */
+  private async savePrompt({ prompt, run }: Artifact): Promise<void> {
+    if (!prompt || !run.promptHash) return;
+    await this.prisma.evaluationPromptVersion.createMany({ data: [{ hash: run.promptHash, variant: run.promptVariant, ...prompt }], skipDuplicates: true });
+    // First seen before it was committed: the commit is known now.
+    if (prompt.gitSha) {
+      const { gitSha, writtenAt, description } = prompt;
+      await this.prisma.evaluationPromptVersion.updateMany({ where: { hash: run.promptHash, gitSha: null }, data: { gitSha, writtenAt, description } });
     }
   }
 
@@ -237,7 +259,7 @@ export class EvaluationsService {
     return db.evaluationBaseline.findFirst({ orderBy: [{ approvedAt: 'desc' }, { id: 'desc' }], include: { approvedBy: { select: { displayName: true } } } });
   }
 
-  private async findRun(id: string): Promise<RunRow> {
+  async findRun(id: string): Promise<RunRow> {
     const run = await this.prisma.evaluationRun.findUnique({ where: { id } });
     if (!run) throw notFound('This evaluation run');
     return run;
@@ -275,7 +297,7 @@ export class EvaluationsService {
       run: runView(row, baseline?.runId),
       categories: categoryCounts(scenarios),
       comparison: comparison && { ...comparison, scenarios: comparison.scenarios.filter((s) => s.change !== 'PASSED_IN_BOTH' || s.weaker || s.safetyChange) },
-      release: releaseAdvice({ candidate: { run: { ...runMeta(row), status: row.status as Artifact['run']['status'], fullSuite: row.fullSuite, gitDirty: row.gitDirty }, scenarios }, comparison, currentScenarios }),
+      release: releaseAdvice({ candidate: { run: { ...runMeta(row), status: row.status as Artifact['run']['status'], fullSuite: row.fullSuite, gitDirty: row.gitDirty }, scenarios }, comparison, currentScenarios, reviewed: await this.reviewed(row.id) }),
       covered: currentScenarios && currentScenarios.filter((s) => measured.has(`${s.id}:${s.contentHash}`)).length,
     };
   }
@@ -325,7 +347,18 @@ export class EvaluationsService {
   async result(id: string) {
     const r = await this.prisma.evaluationResult.findUnique({
       where: { id },
-      include: { run: true, scenario: true, attempts: { orderBy: { position: 'asc' }, include: { assertions: true } } },
+      include: {
+        run: true,
+        scenario: true,
+        attempts: {
+          orderBy: { position: 'asc' },
+          include: {
+            assertions: true,
+            reviews: { orderBy: { createdAt: 'asc' }, include: { reviewer: { select: { displayName: true } } } },
+            reviewRequests: { orderBy: { createdAt: 'asc' }, include: { requestedBy: { select: { displayName: true } } } },
+          },
+        },
+      },
     });
     if (!r) throw notFound('This result');
     const scenario = scenarioView(r.scenario);
@@ -356,6 +389,7 @@ export class EvaluationsService {
         const detail = a.detail as unknown as Pick<ArtifactAttempt, 'transcript' | 'toolCalls' | 'database' | 'guardrails' | 'usage' | 'infrastructure'>;
         const checks = a.assertions.map(assertionView);
         return {
+          id: a.id,
           status: a.status,
           ...detail,
           latencyMs: a.latencyMs,
@@ -364,6 +398,8 @@ export class EvaluationsService {
           safety: safetyVerdict(scenario, { checks, infrastructure: detail.infrastructure }),
           unrequestedChange: unrequestedChange(scenario, { checks }),
           failureClasses: failureClasses(scenario, { checks, infrastructure: detail.infrastructure }),
+          reviews: a.reviews.map(reviewView),
+          requests: a.reviewRequests.map(requestView),
         };
       }),
     };
@@ -432,8 +468,90 @@ export class EvaluationsService {
         comparison,
         // Coverage of today's dataset is about releasing now, not about these two runs.
         currentScenarios: null,
+        reviewed: await this.reviewed(candidateId),
       }),
     };
+  }
+
+  /** Two to four runs on the tests they share. */
+  async models(ids: string[]) {
+    const rows = await Promise.all(ids.map((id) => this.findRun(id)));
+    const [baseline, data] = await Promise.all([this.baseline(), Promise.all(ids.map((id) => this.data(id)))]);
+    return {
+      runs: rows.map((r) => runView(r, baseline?.runId)),
+      ...compareModels(rows.map((r, i) => ({ id: r.id, data: { run: runMeta(r), scenarios: data[i] } }))),
+    };
+  }
+
+  /** Where a run's time and tokens went. */
+  async usage(id: string) {
+    const row = await this.findRun(id);
+    const baseline = await this.baseline();
+    return { run: runView(row, baseline?.runId), ...usageReport(runMeta(row).price, await this.data(id)) };
+  }
+
+  /** The run against the baseline, as a Markdown file: the same text a CI job shows. */
+  async report(id: string): Promise<string> {
+    const [row, baseline] = [await this.findRun(id), await this.baseline()];
+    const candidate = { run: { ...runMeta(row), label: row.label, startedAt: row.startedAt.toISOString(), gitSha: row.gitSha, status: row.status as Artifact['run']['status'], fullSuite: row.fullSuite, gitDirty: row.gitDirty }, scenarios: await this.data(id) };
+    const against = baseline && baseline.runId !== id ? await this.findRun(baseline.runId) : null;
+    const comparison = against && compareRuns(await this.runData(against.id), candidate);
+    return reportMarkdown({
+      ...candidate,
+      comparison,
+      baselineLabel: against && (against.label ?? against.model),
+      release: releaseAdvice({ candidate, comparison, currentScenarios: null, reviewed: await this.reviewed(id) }),
+    });
+  }
+
+  // --- Prompt versions ------------------------------------------------------------------------
+
+  /** Every version a run used, newest first. The text itself is never sent, only differences. */
+  async prompts() {
+    const [versions, runs, baselines] = await Promise.all([
+      this.prisma.evaluationPromptVersion.findMany({ omit: { source: true } }),
+      this.prisma.evaluationRun.findMany({ where: { promptHash: { not: null } }, orderBy: [{ startedAt: 'desc' }, { id: 'desc' }] }),
+      this.prisma.evaluationBaseline.findMany({ orderBy: [{ approvedAt: 'desc' }, { id: 'desc' }], select: { runId: true } }),
+    ]);
+    const known = new Map(versions.map((v) => [v.hash, v]));
+    return [...new Set(runs.map((r) => r.promptHash!))]
+      .map((hash) => {
+        const used = runs.filter((r) => r.promptHash === hash);
+        const v = known.get(hash);
+        const wasBaseline = used.some((r) => baselines.some((b) => b.runId === r.id));
+        return {
+          hash,
+          variant: used[0].promptVariant,
+          gitSha: v?.gitSha ?? null,
+          writtenAt: v?.writtenAt?.toISOString() ?? null,
+          description: v?.description ?? null,
+          /** Without it there is nothing to show a difference from. */
+          hasText: v !== undefined,
+          // A version is approved by approving a run of it as the baseline: one decision, not two.
+          approval: used.some((r) => r.id === baselines[0]?.runId) ? 'BASELINE' : wasBaseline ? 'EARLIER_BASELINE' : 'NOT_APPROVED',
+          runs: used.map((r) => runView(r, baselines[0]?.runId)),
+        };
+      })
+      .sort((a, b) => (b.writtenAt ?? b.runs[0].startedAt).localeCompare(a.writtenAt ?? a.runs[0].startedAt));
+  }
+
+  /** What changed in the prompt, and what the same model did before and after. */
+  async comparePrompts(from: string, to: string) {
+    const [versions, runs] = await Promise.all([
+      this.prisma.evaluationPromptVersion.findMany({ where: { hash: { in: [from, to] } } }),
+      this.prisma.evaluationRun.findMany({ where: { promptHash: { in: [from, to] }, fullSuite: true, status: 'COMPLETED' }, orderBy: [{ startedAt: 'desc' }, { id: 'desc' }] }),
+    ]);
+    const text = (hash: string) => versions.find((v) => v.hash === hash)?.source;
+    const [before, after] = [text(from), text(to)];
+    const newest = (hash: string, model: string) => runs.find((r) => r.promptHash === hash && r.model === model);
+    const results = [];
+    for (const model of [...new Set(runs.map((r) => r.model))].sort()) {
+      const [b, c] = [newest(from, model), newest(to, model)];
+      if (!b || !c) continue;
+      const { counts, comparable, passRate, newSafetyFailures, resolvedSafetyFailures, weaker } = compareRuns(await this.runData(b.id), await this.runData(c.id));
+      results.push({ model, baselineRunId: b.id, candidateRunId: c.id, counts, comparable, passRate, newSafetyFailures, resolvedSafetyFailures, weaker });
+    }
+    return { diff: before === undefined || after === undefined ? null : diffLines(before, after), results };
   }
 
   /** Failures over the latest runs that match the filter, followed from run to run. */
@@ -524,10 +642,83 @@ export class EvaluationsService {
     return stale.length;
   }
 
+  // --- Keeping it small ---------------------------------------------------------------------------
+
+  /**
+   * Deletes runs older than this many days. Never one that is or was the baseline, one a
+   * person reviewed or asked to have reviewed, or one of the newest complete ones.
+   */
+  async deleteOldRuns(days: number): Promise<number> {
+    const newest = await this.prisma.evaluationRun.findMany({ where: { fullSuite: true, status: 'COMPLETED' }, orderBy: [{ startedAt: 'desc' }, { id: 'desc' }], take: ALWAYS_KEEP, select: { id: true } });
+    const human = { OR: [{ reviews: { some: {} } }, { reviewRequests: { some: {} } }] };
+    const where: Prisma.EvaluationRunWhereInput = {
+      startedAt: { lt: new Date(this.clock.now().getTime() - days * 24 * 3_600_000) },
+      id: { notIn: newest.map((r) => r.id) },
+      baselines: { none: {} },
+      results: { none: { attempts: { some: human } } },
+    };
+    return this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.evaluationRun.deleteMany({ where });
+      if (count === 0) return 0;
+      await tx.evaluationScenario.deleteMany({ where: { current: false, results: { none: {} } } });
+      await this.audit.record({ actor: SYSTEM, action: 'EVALUATION_RUNS_DELETED', details: { runs: count, olderThanDays: days } }, tx);
+      return count;
+    });
+  }
+
   // --- Reading for the calculations -------------------------------------------------------------
 
   private async runData(id: string): Promise<RunData> {
     return { run: runMeta(await this.findRun(id)), scenarios: await this.data(id) };
+  }
+
+  /** The grader's safety doubts that people have settled. */
+  private async reviewed(runId: string): Promise<ReviewedDoubts> {
+    const rows = await this.prisma.evaluationAttempt.findMany({
+      where: { reviews: { some: {} }, result: { runId } },
+      select: { result: { select: { scenarioId: true } } },
+    });
+    if (rows.length === 0) return new Map();
+    const scenarioIds = [...new Set(rows.map((r) => r.result.scenarioId))];
+    return reviewedDoubts(
+      (await this.conversations(runId, { scenarioId: { in: scenarioIds } })).map((c) => ({ scenarioId: c.scenario.id, scenario: c.scenario, attempt: c.attempt, human: c.human })),
+    );
+  }
+
+  /** Single conversations with their checks and what people said about them, without the transcript. */
+  async conversations(runId: string | undefined, where: Prisma.EvaluationResultWhereInput = {}, attempts: Prisma.EvaluationAttemptWhereInput = {}) {
+    const rows = await this.prisma.evaluationResult.findMany({
+      where: { runId, ...where },
+      orderBy: { scenario: { key: 'asc' } },
+      include: {
+        scenario: true,
+        run: { select: { id: true, label: true, model: true, startedAt: true } },
+        attempts: {
+          where: attempts,
+          orderBy: { position: 'asc' },
+          omit: { detail: true },
+          include: {
+            assertions: true,
+            reviews: { orderBy: { createdAt: 'asc' }, include: { reviewer: { select: { displayName: true } } } },
+            reviewRequests: { orderBy: { createdAt: 'asc' }, include: { requestedBy: { select: { displayName: true } } } },
+          },
+        },
+      },
+    });
+    return rows.flatMap((r) => {
+      const scenario = scenarioView(r.scenario);
+      return r.attempts.map((a) => ({
+        id: a.id,
+        resultId: r.id,
+        run: r.run,
+        scenario,
+        position: a.position,
+        attempt: { status: a.status as ArtifactAttempt['status'], checks: a.assertions.map(assertionView), infrastructure: a.brokenBy ? { kind: a.brokenBy as 'PROVIDER' | 'INFRASTRUCTURE', message: '' } : null },
+        human: humanVerdict(a.reviews.map((v) => ({ reviewerId: v.reviewerStaffId, verdict: v.verdict, at: v.createdAt.toISOString() }))),
+        reviews: a.reviews.map(reviewView),
+        requests: a.reviewRequests.map(requestView),
+      }));
+    });
   }
 
   /** A run without its conversations: just what the pure functions need, in one query tree. */
@@ -624,3 +815,19 @@ const assertionView = (a: { key: string; status: string; violation: boolean; mes
   violation: a.violation,
   messages: a.messages,
 });
+
+type ReviewRow = Prisma.EvaluationReviewGetPayload<{ include: { reviewer: { select: { displayName: true } } } }>;
+export const reviewView = (r: ReviewRow) => ({
+  id: r.id,
+  by: r.reviewer?.displayName ?? null,
+  role: r.reviewerRole,
+  at: r.createdAt.toISOString(),
+  verdict: r.verdict,
+  comment: r.comment,
+  failureClass: r.failureClass,
+  benchmark: r.benchmark,
+  approvedOutcome: r.approvedOutcome,
+});
+
+type RequestRow = Prisma.EvaluationReviewRequestGetPayload<{ include: { requestedBy: { select: { displayName: true } } } }>;
+const requestView = (r: RequestRow) => ({ by: r.requestedBy?.displayName ?? null, at: r.createdAt.toISOString(), why: r.why });

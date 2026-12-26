@@ -65,7 +65,7 @@ export interface Comparison {
 }
 
 /** Metrics worth showing next to each other. The latency ones are over whole runs. */
-const COMPARED = ['booking', 'rescheduling', 'cancellation', 'escalation', 'tools', 'latency_mean', 'latency_p95', 'tokens_input', 'cost_per_conversation'];
+const COMPARED = ['booking', 'rescheduling', 'cancellation', 'escalation', 'tools', 'tool_arguments', 'latency_mean', 'latency_p95', 'tokens_per_conversation', 'cost_per_conversation'];
 
 function changeOf(before: ResultStatus, after: ResultStatus): Change {
   if (before === 'SKIPPED' || after === 'SKIPPED') return 'NOT_COMPARABLE';

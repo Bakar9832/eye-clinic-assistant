@@ -64,3 +64,30 @@ export function temperatureIn(llmSource: string): number | null {
   const found = /\btemperature=([\d.]+)/.exec(llmSource);
   return found ? Number(found[1]) : null;
 }
+
+export const PROMPT_FILE = 'agent/src/eye_agent/prompt.py';
+
+interface PromptText {
+  source: string;
+  gitSha: string | null;
+  writtenAt: string | null;
+  description: string | null;
+}
+
+/** The prompt as of a commit, with the commit that last changed it. */
+export function promptAt(repo: string, commit: string): PromptText {
+  const [gitSha, writtenAt, ...subject] = git(repo, 'log', '-1', '--format=%H%n%cI%n%s', commit, '--', PROMPT_FILE).trim().split('\n');
+  return { source: fileAt(repo, commit, PROMPT_FILE), gitSha, writtenAt, description: subject.join(' ').slice(0, 300) };
+}
+
+/** The prompt as it is on disk. If it was edited since the last commit, no commit describes it. */
+export function currentPrompt(repo: string): PromptText {
+  const source = fs.readFileSync(path.join(repo, PROMPT_FILE), 'utf8').replace(/\r\n/g, '\n');
+  try {
+    const committed = promptAt(repo, 'HEAD');
+    if (committed.source.replace(/\r\n/g, '\n') === source) return committed;
+  } catch {
+    // not a git checkout
+  }
+  return { source, gitSha: null, writtenAt: null, description: null };
+}

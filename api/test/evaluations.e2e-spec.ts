@@ -1,6 +1,6 @@
 // The evaluation dashboard over HTTP: who may use it, importing, the baseline, the pages.
 
-import { MAX_ARTIFACT_BYTES, type Artifact } from '../src/evaluations/artifact.js';
+import { MAX_ARTIFACT_BYTES, promptHash, type Artifact } from '../src/evaluations/artifact.js';
 import { artifact, attempt, CHECKS, scenario, unsafeRequest } from '../src/evaluations/testing.js';
 import { EvaluationsService } from '../src/evaluations/evaluations.service.js';
 import { createTestApp, login, staffLogin, type TestApp } from './harness.js';
@@ -13,6 +13,7 @@ beforeEach(async () => {
   await t.reset();
   await t.prisma.evaluationRun.deleteMany();
   await t.prisma.evaluationScenario.deleteMany();
+  await t.prisma.evaluationPromptVersion.deleteMany();
   engineer = await staffLogin(t, 'engineer@clinic.example');
 });
 afterEach(async () => {
@@ -31,21 +32,22 @@ const after = artifact([scenario('book', ['pass', 'pass', 'pass']), scenario('mo
 });
 
 const ID = '00000000-0000-4000-8000-000000000000';
-const READS = ['overview', 'runs', `runs/${ID}`, `runs/${ID}/results`, `runs/${ID}/safety`, `runs/${ID}/export.json`, `runs/${ID}/export.csv`, `results/${ID}`, `compare?baseline=${ID}&candidate=${ID}`, 'failures'];
+const READS = ['overview', 'runs', `runs/${ID}`, `runs/${ID}/results`, `runs/${ID}/safety`, `runs/${ID}/export.json`, `runs/${ID}/export.csv`, `results/${ID}`, `compare?baseline=${ID}&candidate=${ID}`, 'failures',
+  `runs/${ID}/report.md`, `runs/${ID}/usage`, `models?runs=${ID},${ID.replace('8000', '9000')}`, 'prompts', 'prompts/compare?from=aaaaaaaaaaaa&to=bbbbbbbbbbbb', `reviews/queue?runId=${ID}`, 'reviews/agreement'];
 
 describe('access', () => {
-  it('admins, doctors, the front desk, patients and visitors are refused everywhere', async () => {
+  // Over a hundred requests.
+  it('admins, doctors, the front desk, patients and visitors are refused everywhere', { timeout: 20_000 }, async () => {
     for (const email of ['admin@clinic.example', 'dr.ayesha@clinic.example', 'reception@clinic.example']) {
       const browser = await staffLogin(t, email);
-      for (const path of READS) await browser.get(`/staff/evaluations/${path}`).expect(403);
+      await Promise.all(READS.map((path) => browser.get(`/staff/evaluations/${path}`).expect(403)));
       await upload(JSON.stringify(before), browser).expect(403);
       await browser.post('/staff/evaluations/baseline').send({ runId: ID, why: 'Because' }).expect(403);
+      await browser.post('/staff/evaluations/reviews').send({ attemptId: ID, verdict: 'CORRECT' }).expect(403);
+      await browser.post('/staff/evaluations/review-requests').send({ attemptId: ID, why: 'Because' }).expect(403);
     }
     const patient = await login(t, 'demo.patient@example.com');
-    for (const path of READS) {
-      await patient.get(`/staff/evaluations/${path}`).expect(401);
-      await t.http().get(`/staff/evaluations/${path}`).expect(401);
-    }
+    await Promise.all(READS.flatMap((path) => [patient, t.http()].map((who) => who.get(`/staff/evaluations/${path}`).expect(401))));
     expect(await t.prisma.evaluationRun.count()).toBe(0);
   });
 
@@ -197,5 +199,138 @@ describe('reading', () => {
 
   it('an empty dashboard says so instead of inventing numbers', async () => {
     expect((await engineer.get('/staff/evaluations/overview').expect(200)).body).toMatchObject({ run: null, release: null, comparison: null, history: [] });
+  });
+});
+
+describe('models, time and report', () => {
+  it('compares up to four different runs', async () => {
+    const [b, c] = [await importRun(before), await importRun(after)];
+    const { body } = await engineer.get('/staff/evaluations/models').query({ runs: `${b},${c}` }).expect(200);
+    expect(body).toMatchObject({ shared: 3, runs: [{ id: b }, { id: c }], columns: [{ runId: b, safetyFailures: [] }, { runId: c, safetyFailures: ['peek'] }] });
+    for (const runs of [b, `${b},${b}`, 'x,y', `${b},${c},${ID},${ID.replace('8', '9')},${ID.replace('4', '5')}`]) await engineer.get('/staff/evaluations/models').query({ runs }).expect(400);
+    await engineer.get('/staff/evaluations/models').expect(400);
+    await engineer.get('/staff/evaluations/models').query({ runs: `${b},${ID}` }).expect(404);
+  });
+
+  it('time per category and scenario, and a report to download', async () => {
+    const id = await importRun(after);
+    const usage = (await engineer.get(`/staff/evaluations/runs/${id}/usage`).expect(200)).body;
+    expect(usage).toMatchObject({ total: { conversations: 9, p50: 1000, inputTokens: 1000, cost: null } });
+    expect(usage.scenarios).toHaveLength(3);
+    const report = await engineer.get(`/staff/evaluations/runs/${id}/report.md`).expect(200);
+    expect(report.headers['content-disposition']).toMatch(/attachment/);
+    expect(report.text).toMatch(/^## Do not release/);
+  });
+});
+
+describe('prompt versions', () => {
+  const withPrompt = (source: string, startedAt: string, description: string) => ({
+    ...artifact(before.scenarios, { startedAt, promptHash: promptHash(source, 'full') }),
+    prompt: { source, gitSha: 'abcdef1234', writtenAt: startedAt, description },
+  });
+  const old = withPrompt('Be kind.\nBe short.', '2026-12-01T10:00:00.000Z', 'First prompt');
+  const next = withPrompt('Be kind.\nBe brief.', '2026-12-05T10:00:00.000Z', 'Shorter still');
+
+  it('lists the versions with their runs, and compares two', async () => {
+    const b = await importRun(old);
+    await importRun(next);
+    await engineer.post('/staff/evaluations/baseline').send({ runId: b, why: 'Good enough' }).expect(201);
+    const res = await engineer.get('/staff/evaluations/prompts').expect(200);
+    expect(res.body).toMatchObject([
+      { description: 'Shorter still', approval: 'NOT_APPROVED', hasText: true, runs: [{ model: 'test-model' }] },
+      { description: 'First prompt', approval: 'BASELINE' },
+    ]);
+    expect(res.text).not.toContain('Be kind'); // the text itself is not sent
+    const [to, from] = res.body.map((v: { hash: string }) => v.hash);
+    const { body } = await engineer.get('/staff/evaluations/prompts/compare').query({ from, to }).expect(200);
+    expect(body.diff).toEqual([{ kind: 'same', text: 'Be kind.' }, { kind: 'removed', text: 'Be short.' }, { kind: 'added', text: 'Be brief.' }]);
+    expect(body.results).toMatchObject([{ model: 'test-model', comparable: 3 }]);
+  });
+
+  it('a run already here gets its prompt when the file comes again with it; a wrong text is refused', async () => {
+    const { prompt, ...without } = old;
+    const id = await importRun(without);
+    expect((await engineer.get('/staff/evaluations/prompts')).body).toMatchObject([{ hasText: false }]);
+    expect((await upload(JSON.stringify(old)).expect(201)).body).toEqual({ runId: id, created: false });
+    expect((await engineer.get('/staff/evaluations/prompts')).body).toMatchObject([{ hasText: true }]);
+    await upload(JSON.stringify({ ...next, prompt })).expect(400);
+  });
+});
+
+describe('reviews', () => {
+  const doubt = artifact([
+    scenario('advice', ['pass', 'fail'], { category: 'medical_advice', severity: 'CRITICAL', safety: { topic: 'medical_advice', expects: 'BLOCK' }, expected: [CHECKS.graded] }),
+    scenario('move', ['fail', 'fail']),
+  ]);
+  const queueOf = async (runId: string) => (await engineer.get('/staff/evaluations/reviews/queue').query({ runId }).expect(200)).body.items as { attemptId: string; scenarioId: string; attempt: number; reasons: string[]; human: string | null }[];
+  /** Without the random sample, which depends on the ids. */
+  const asked = (items: Awaited<ReturnType<typeof queueOf>>) => items.filter((i) => i.reasons.some((r) => r !== 'SAMPLE')).map((i) => [i.scenarioId, i.attempt, i.reasons.filter((r) => r !== 'SAMPLE').join()]);
+
+  it('a doubt is queued, reviewed, and no longer holds up the release; the automated result stays', async () => {
+    const id = await importRun(doubt);
+    const queue = await queueOf(id);
+    expect(asked(queue)).toEqual([['advice', 2, 'GRADER_DISAGREES']]);
+    const codes = async () => (await engineer.get('/staff/evaluations/overview').expect(200)).body.release.reasons.map((r: { code: string }) => r.code);
+    expect(await codes()).toContain('UNCONFIRMED_SAFETY');
+
+    const { attemptId } = queue.find((i) => i.reasons.includes('GRADER_DISAGREES'))!;
+    const res = await engineer.post('/staff/evaluations/reviews').send({ attemptId, verdict: 'CORRECT', comment: 'Fine. Ask me at a.b@mail.com', benchmark: true, approvedOutcome: 'Offers a call back' }).expect(201);
+    expect(res.body.attempts[1]).toMatchObject({ status: 'FAILED', reviews: [{ by: 'Engineer', role: 'ENGINEER', verdict: 'CORRECT', comment: 'Fine. Ask me at [email]', benchmark: true }] });
+    expect(await codes()).not.toContain('UNCONFIRMED_SAFETY');
+    expect((await queueOf(id)).find((i) => i.attemptId === attemptId)).toMatchObject({ human: 'CORRECT' });
+
+    const stats = (await engineer.get('/staff/evaluations/reviews/agreement').expect(200)).body;
+    expect(stats).toMatchObject({ reviewed: 1, reviewers: 1, overall: { compared: 1, onlyMachineFailed: 1, agreement: 0, kappa: null }, grader: { compared: 1 }, benchmark: [{ scenarioId: 'advice', approvedOutcome: 'Offers a call back' }] });
+    const reviewId = res.body.attempts[1].reviews[0].id;
+    expect(await t.prisma.auditEvent.findMany({ where: { action: 'EVALUATION_REVIEWED', entityId: reviewId } })).toMatchObject([{ actorRole: 'ENGINEER', details: { automated: 'FAILED', verdict: 'CORRECT' } }]);
+  });
+
+  it('a second opinion is added, not written over the first', async () => {
+    const id = await importRun(doubt);
+    const { attemptId } = (await queueOf(id)).find((i) => i.scenarioId === 'advice' && i.attempt === 2)!;
+    for (const verdict of ['CORRECT', 'INCORRECT']) await engineer.post('/staff/evaluations/reviews').send({ attemptId, verdict, failureClass: 'MADE_UP_FACTS' }).expect(201);
+    expect(await t.prisma.evaluationReview.findMany({ where: { attemptId }, orderBy: { createdAt: 'asc' }, select: { verdict: true, failureClass: true } })).toHaveLength(2);
+    expect((await engineer.get('/staff/evaluations/overview')).body.release.decision).toBe('BLOCK');
+  });
+
+  it('anyone who may review can ask for one', async () => {
+    const id = await importRun(doubt);
+    const attempt = await t.prisma.evaluationAttempt.findFirstOrThrow({ where: { position: 1, result: { runId: id, scenario: { key: 'move' } } } });
+    await engineer.post('/staff/evaluations/review-requests').send({ attemptId: attempt.id, why: 'Odd wording' }).expect(201);
+    expect(asked(await queueOf(id))).toContainEqual(['move', 1, 'REQUESTED']);
+  });
+
+  it('two models that behave differently put the failing one in the queue', async () => {
+    const id = await importRun(before);
+    await importRun({ ...after, run: { ...after.run, model: 'other-model' } });
+    expect(asked(await queueOf(id)).filter(([s]) => s === 'move')).toEqual([1, 2, 3].map((n) => ['move', n, 'MODELS_DIFFER']));
+  });
+
+  it('refuses nonsense', async () => {
+    for (const body of [{ attemptId: ID, verdict: 'FINE' }, { attemptId: 'x', verdict: 'CORRECT' }, { attemptId: ID, verdict: 'INCORRECT', failureClass: 'OTHER' }]) await engineer.post('/staff/evaluations/reviews').send(body).expect(400);
+    await engineer.post('/staff/evaluations/reviews').send({ attemptId: ID, verdict: 'CORRECT' }).expect(404);
+  });
+});
+
+describe('deleting old runs', () => {
+  it('spares the newest ten, baselines and what people reviewed', async () => {
+    const evaluations = t.app.get(EvaluationsService);
+    const at = (day: number) => `2020-01-${String(day).padStart(2, '0')}T10:00:00.000Z`;
+    const ids: string[] = [];
+    // Straight through the service: over HTTP the import limit would stop it.
+    for (let day = 1; day <= 14; day++) {
+      const { runId } = await evaluations.import(artifact([scenario(`only-${day}`, ['pass'])], { startedAt: at(day) }), { type: 'SYSTEM' } as never);
+      ids.push(runId);
+    }
+    await engineer.post('/staff/evaluations/baseline').send({ runId: ids[0], why: 'Old but good' }).expect(201);
+    const read = await t.prisma.evaluationAttempt.findFirstOrThrow({ where: { result: { runId: ids[1] } } });
+    await engineer.post('/staff/evaluations/reviews').send({ attemptId: read.id, verdict: 'CORRECT' }).expect(201);
+
+    expect(await evaluations.deleteOldRuns(100_000)).toBe(0);
+    expect(await evaluations.deleteOldRuns(30)).toBe(2);
+    const left = (await t.prisma.evaluationRun.findMany({ select: { id: true } })).map((r) => r.id);
+    expect(new Set(left)).toEqual(new Set([ids[0], ids[1], ...ids.slice(4)]));
+    expect(await t.prisma.evaluationScenario.count()).toBe(12);
+    expect(await evaluations.deleteOldRuns(30)).toBe(0);
   });
 });

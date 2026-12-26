@@ -52,6 +52,10 @@ jobs:
         run: npx vitest run
       - name: HTTP tests
         run: npm run test:e2e
+      # No model and no secret: says in the job's summary whether the version of the assistant
+      # in this change has been evaluated. It reports; it never fails a pull request.
+      - name: Has this version been evaluated?
+        run: npm run eval:gate -- --latest --mode report
 
   agent:
     name: Agent (Python)

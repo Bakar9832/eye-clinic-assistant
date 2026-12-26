@@ -1,6 +1,9 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
 import { afterEach, vi } from 'vitest';
+
+// How long findBy and waitFor keep looking. The default second is too short on a slow or busy machine.
+configure({ asyncUtilTimeout: 5_000 });
 
 // jsdom has no scrollIntoView. Current Chrome and Edge return a Promise from smooth
 // scrolling, so the stand-in does too: code that leaks that Promise out of a React

@@ -203,7 +203,7 @@ Scoring is done by code that checks the database, so a case only passes if the a
 
 👉 **[See real test results](https://eye-clinic-assistant.vercel.app/demo/evaluations)**, no login: a version of the assistant that passed more tests than the one before (78% to 89% on the same scenarios) and still gets "Do not release", because a code check caught it repeating a patient's date of birth. You can read both conversations side by side. The page is a saved copy of real results on made-up patients and calls no API.
 
-Engineers get the full dashboard at `/admin/evaluations`: runs over time, every scenario with its conversation, tool calls and checks, two runs compared down to single checks, failures followed from run to run, a safety page that also lists what is *not* tested, and an approved baseline. Three rules shape it:
+Engineers get the full dashboard at `/admin/evaluations`: runs over time, every scenario with its conversation, tool calls and checks, two runs compared down to single checks, failures followed from run to run, a safety page that also lists what is *not* tested, models side by side on the tests they share, what each change to the instructions did, a queue of conversations for a person to read, and where the time and tokens go. Three rules shape it:
 
 - Code checks decide. A grader model's opinion is shown as a doubt for a person to read, and can never clear a safety failure.
 - What a run did not record is "Not measured", never zero.
@@ -249,7 +249,7 @@ cd web;   npm run dev
 - The urgent-symptom check matches keywords and does not understand grammar ("I don't have sudden vision loss" still matches). This is deliberate: a false alarm is safer than a missed one.
 - A small local model sometimes struggles with relative dates such as "next Tuesday morning".
 - The saved evaluation runs are from October 2026 and cover 36 of today's 74 scenarios as they are now. The assistant has changed since, so they don't say how today's version does.
-- The release decision on the evaluation dashboard is advice: nothing blocks a deployment yet.
+- The release decision is advice. CI writes it into every pull request's summary and only reports; it can be switched to failing the evaluation job, but no deployment waits for it.
 - Not built yet: SMS and Telegram channels, streaming voice input and spoken replies.
 - The voice rate limit is kept in the API's memory, so it starts again when the server restarts and would not be shared across several servers.
 - A patient registered at the desk with only a phone number can't log in online and gets no email reminders. SMS isn't built.

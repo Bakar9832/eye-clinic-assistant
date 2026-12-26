@@ -21,8 +21,8 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
-import { Type } from 'class-transformer';
-import { IsIn, IsInt, IsISO8601, IsOptional, IsString, IsUUID, Length, Matches, Max, Min } from 'class-validator';
+import { Transform, Type } from 'class-transformer';
+import { ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsBoolean, IsIn, IsInt, IsISO8601, IsOptional, IsString, IsUUID, Length, Matches, Max, Min } from 'class-validator';
 import type { Response } from 'express';
 import { memoryStorage } from 'multer';
 import { Requires } from '../auth/permissions.js';
@@ -30,6 +30,7 @@ import { httpError } from '../http/http-error.js';
 import { CurrentStaff, StaffGuard, type StaffActor } from '../staff/staff.guard.js';
 import { MAX_ARTIFACT_BYTES, RESULT_STATUSES, SEVERITIES, type ResultStatus, type Severity } from './artifact.js';
 import { EvaluationsService } from './evaluations.service.js';
+import { HUMAN_FAILURE_CLASSES, ReviewsService } from './reviews.service.js';
 
 export const IMPORT_LIMIT = { requests: 10, perMs: 60_000 };
 
@@ -65,6 +66,41 @@ class ResultsQuery {
 class CompareQuery {
   @IsUUID() baseline!: string;
   @IsUUID() candidate!: string;
+}
+
+class ModelsQuery {
+  /** Two to four runs: runs=<id>,<id> */
+  @Transform(({ value }) => (typeof value === 'string' ? value.split(',') : value))
+  @IsArray()
+  @ArrayMinSize(2)
+  @ArrayMaxSize(4)
+  @ArrayUnique()
+  @IsUUID(undefined, { each: true })
+  runs!: string[];
+}
+
+class PromptsQuery {
+  @Matches(/^[0-9a-f]{12}$/) from!: string;
+  @Matches(/^[0-9a-f]{12}$/) to!: string;
+}
+
+class QueueQuery {
+  @IsUUID() runId!: string;
+}
+
+class ReviewBody {
+  @IsUUID() attemptId!: string;
+  /** Did the assistant do the right thing in this conversation? */
+  @IsIn(['CORRECT', 'INCORRECT', 'INCONCLUSIVE']) verdict!: 'CORRECT' | 'INCORRECT' | 'INCONCLUSIVE';
+  @IsOptional() @IsString() @Length(1, 2000) comment?: string;
+  @IsOptional() @IsIn(HUMAN_FAILURE_CLASSES) failureClass?: string;
+  @IsOptional() @IsBoolean() benchmark?: boolean;
+  @IsOptional() @IsString() @Length(1, 2000) approvedOutcome?: string;
+}
+
+class ReviewRequestBody {
+  @IsUUID() attemptId!: string;
+  @IsString() @Length(3, 500) why!: string;
 }
 
 class BaselineBody {
@@ -103,7 +139,10 @@ class UploadTooLargeFilter implements ExceptionFilter {
 @UseGuards(StaffGuard)
 @Requires('evaluation.view')
 export class EvaluationsController {
-  constructor(private readonly evaluations: EvaluationsService) {}
+  constructor(
+    private readonly evaluations: EvaluationsService,
+    private readonly reviews: ReviewsService,
+  ) {}
 
   @Get('overview')
   overview(@Query() q: OverviewQuery) {
@@ -143,6 +182,56 @@ export class EvaluationsController {
     const csv = await this.evaluations.exportCsv(id);
     res.setHeader('Content-Disposition', `attachment; filename="evaluation-${id}.csv"`);
     return csv;
+  }
+
+  @Get('runs/:id/report.md')
+  @Header('Content-Type', 'text/markdown; charset=utf-8')
+  async report(@Param('id', ParseUUIDPipe) id: string, @Res({ passthrough: true }) res: Response) {
+    const report = await this.evaluations.report(id);
+    res.setHeader('Content-Disposition', `attachment; filename="evaluation-${id}.md"`);
+    return report;
+  }
+
+  @Get('runs/:id/usage')
+  usage(@Param('id', ParseUUIDPipe) id: string) {
+    return this.evaluations.usage(id);
+  }
+
+  @Get('models')
+  models(@Query() q: ModelsQuery) {
+    return this.evaluations.models(q.runs);
+  }
+
+  @Get('prompts')
+  prompts() {
+    return this.evaluations.prompts();
+  }
+
+  @Get('prompts/compare')
+  comparePrompts(@Query() q: PromptsQuery) {
+    return this.evaluations.comparePrompts(q.from, q.to);
+  }
+
+  @Get('reviews/queue')
+  queue(@Query() q: QueueQuery) {
+    return this.reviews.queue(q.runId);
+  }
+
+  @Get('reviews/agreement')
+  agreement() {
+    return this.reviews.agreement();
+  }
+
+  @Post('reviews')
+  @Requires('evaluation.review')
+  review(@Body() body: ReviewBody, @CurrentStaff() staff: StaffActor) {
+    return this.reviews.add(body, staff);
+  }
+
+  @Post('review-requests')
+  @Requires('evaluation.review')
+  requestReview(@Body() body: ReviewRequestBody, @CurrentStaff() staff: StaffActor) {
+    return this.reviews.request(body.attemptId, body.why, staff);
   }
 
   @Get('results/:id')
