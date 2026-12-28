@@ -10,7 +10,7 @@ import type { Change, FailureGroup, FullComparison, Overview, ResultRow, Run, Sa
 // --- Overview -------------------------------------------------------------------------------
 
 /** How reliable, safe to release, what got better or worse, what needs a person: in that order. */
-export function OverviewView({ overview, results, compareLink }: { overview: Overview; results: ResultRow[] | undefined; compareLink?: ReactNode }) {
+export function OverviewView({ overview, results, compareLink, reviewLink }: { overview: Overview; results: ResultRow[] | undefined; compareLink?: ReactNode; reviewLink?: ReactNode }) {
   const { run, comparison, release } = overview;
   if (!run || !release) return null;
   const m = (key: string) => metricOf(run, key)!;
@@ -28,7 +28,7 @@ export function OverviewView({ overview, results, compareLink }: { overview: Ove
         </div>
       </div>
 
-      <Section title="Needs a person" note="What the automated checks can't settle.">
+      <Section title="Needs a person" note="What the automated checks can't settle." action={reviewLink}>
         {people.length + run.counts.inconclusive === 0 ? (
           <Empty>Nothing is waiting for a person.</Empty>
         ) : (

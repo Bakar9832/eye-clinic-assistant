@@ -29,7 +29,8 @@
     "eval": "tsc -p tsconfig.evals.json && node .eval-build/evals/run.js",
     "eval:table": "tsc -p tsconfig.evals.json && node .eval-build/evals/table.js",
     "eval:import": "tsc -p tsconfig.evals.json && node .eval-build/evals/import.js",
-    "eval:demo": "tsc -p tsconfig.evals.json && node .eval-build/evals/demo-snapshot.js"
+    "eval:demo": "tsc -p tsconfig.evals.json && node .eval-build/evals/demo-snapshot.js",
+    "eval:gate": "tsc -p tsconfig.evals.json && node .eval-build/evals/gate.js"
   },
   "dependencies": {
     "@apollo/server": "5.5.2",

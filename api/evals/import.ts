@@ -2,20 +2,18 @@
 // npm run eval:import -- --history
 //
 // Puts finished runs into the dashboard's database (DATABASE_URL), through the same checks
-// as an upload. --history: the results saved in this repo before artifacts existed. Both
+// as an upload. --history: every run saved in this repo. Both
 // also tell the dashboard which scenarios make up today's dataset. Safe to repeat.
 
-import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { AuditService, SYSTEM } from '../src/audit/audit.service.js';
 import { SystemClock } from '../src/clock.js';
 import { requireEnv } from '../src/config.js';
-import { MAX_ARTIFACT_BYTES } from '../src/evaluations/artifact.js';
 import { EvaluationsService } from '../src/evaluations/evaluations.service.js';
 import { createPrismaClient } from '../src/prisma/create-client.js';
 import { scenarioOf } from './artifact.js';
-import { artifactFromHistory, savedRuns } from './history.js';
+import { artifactFromHistory, readArtifact, savedArtifacts, savedRuns } from './history.js';
 import { loadCases } from './load-cases.js';
 
 const HERE = path.join(process.cwd(), 'evals');
@@ -27,13 +25,8 @@ const prisma = createPrismaClient(requireEnv('DATABASE_URL'));
 const clock = new SystemClock();
 const evaluations = new EvaluationsService(prisma, clock, new AuditService(prisma, clock));
 try {
-  const files = positionals.map((file) => ({
-    name: file,
-    read: (): unknown => {
-      if (fs.statSync(file).size > MAX_ARTIFACT_BYTES) throw new Error(`${file} is larger than ${MAX_ARTIFACT_BYTES / 1024 / 1024} MB`);
-      return JSON.parse(fs.readFileSync(file, 'utf8'));
-    },
-  }));
+  const named = [...(values.history ? savedArtifacts(HERE) : []), ...positionals];
+  const files = named.map((file) => ({ name: file, read: (): unknown => readArtifact(file) }));
   const history = values.history ? savedRuns(HERE).map((saved) => ({ name: saved.file, read: (): unknown => artifactFromHistory(HERE, saved) })) : [];
   for (const { name, read } of [...history, ...files]) {
     const { created } = await evaluations.import(read(), SYSTEM);

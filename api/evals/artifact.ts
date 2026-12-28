@@ -1,11 +1,11 @@
 // Turns eval results into evaluation artifacts (src/evaluations/artifact.ts): from a run
 // that just finished, or from an older result file made before artifacts existed.
 
-import { createHash } from 'node:crypto';
 import {
   ARTIFACT_SCHEMA_VERSION,
   ArtifactSchema,
   attemptStatus,
+  promptHash,
   shortHash,
   stableJson,
   type Artifact,
@@ -33,10 +33,6 @@ export const datasetHash = (cases: EvalCase[]) =>
       .sort()
       .join('\n'),
   );
-
-/** The prompt's identity: its source file and which of its two versions was used. */
-export const promptHash = (promptSource: string, variant: string) =>
-  createHash('sha256').update(`${variant}\n${promptSource.replace(/\r\n/g, '\n')}`).digest('hex').slice(0, 12);
 
 /** What the dashboard keeps about a scenario, whether or not it was run. */
 export function scenarioOf(c: EvalCase): Omit<ArtifactScenario, 'attempts'> {
@@ -97,11 +93,13 @@ export interface BuildInput {
     ArtifactRun,
     'label' | 'completedAt' | 'environment' | 'trigger' | 'provider' | 'promptHash' | 'gitSha' | 'gitDirty' | 'temperature' | 'reasoningEffort' | 'fallbackModel' | 'price' | 'notes' | 'frameworkVersion'
   >;
+  /** The prompt's source file and the commit it came from. */
+  prompt?: NonNullable<Artifact['prompt']>;
   /** Set when the model provider went away: the case it happened in, and what it said. */
   stoppedAt?: { id: string; message: string };
 }
 
-export function buildArtifact({ results, cases, attempted, run, stoppedAt }: BuildInput): Artifact {
+export function buildArtifact({ results, cases, attempted, run, prompt, stoppedAt }: BuildInput): Artifact {
   const done = new Map(results.cases.map((c) => [c.id, c]));
   const scenarios = cases
     .filter((c) => attempted.includes(c.id))
@@ -125,6 +123,9 @@ export function buildArtifact({ results, cases, attempted, run, stoppedAt }: Bui
     });
 
   const { startedAt, model, graderModel, variant, repeats } = results;
+  // If cleaning changed the text it no longer proves its version, so the run goes without it.
+  const cleaned = prompt && redactDeep({ ...prompt, source: prompt.source.replace(/\r\n/g, '\n') });
+  const keep = cleaned && promptHash(cleaned.source, variant) === run.promptHash;
   return ArtifactSchema.parse(
     redactDeep({
       schemaVersion: ARTIFACT_SCHEMA_VERSION,
@@ -141,6 +142,7 @@ export function buildArtifact({ results, cases, attempted, run, stoppedAt }: Bui
         // No provider we use takes a seed through the settings we send.
         seed: null,
       },
+      ...(keep ? { prompt: cleaned } : {}),
       scenarios,
     }),
   );

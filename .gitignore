@@ -21,3 +21,6 @@ __pycache__/
 
 # Local working context for documentation; not published.
 private_README.md
+
+# Written by `npm run eval:gate`.
+api/evals/results/release-summary.json

@@ -124,6 +124,8 @@ model StaffUser {
   carePlans   CarePlan[]
   evaluationImports   EvaluationRun[]
   evaluationBaselines EvaluationBaseline[]
+  evaluationReviews   EvaluationReview[]
+  evaluationReviewRequests EvaluationReviewRequest[]
 
   @@map("staff_users")
 }
@@ -804,6 +806,8 @@ model EvaluationAttempt {
   /// { transcript, toolCalls, database, guardrails, usage, infrastructure }, cleaned.
   detail           Json
   assertions       EvaluationAssertion[]
+  reviews          EvaluationReview[]
+  reviewRequests   EvaluationReviewRequest[]
 
   @@unique([resultId, position])
   @@map("evaluation_attempts")
@@ -837,4 +841,63 @@ model EvaluationBaseline {
 
   @@index([approvedAt])
   @@map("evaluation_baselines")
+}
+
+/// One version of the assistant's instructions, as a run used it. The hash is made from the
+/// text, so a version can't be changed after the fact.
+model EvaluationPromptVersion {
+  hash        String    @id
+  variant     String
+  /// The prompt's source file, cleaned. The dashboard shows only differences between two.
+  source      String
+  /// The commit that wrote it, when it was committed.
+  gitSha      String?   @map("git_sha")
+  writtenAt   DateTime? @map("written_at") @db.Timestamptz(3)
+  /// The commit's first line.
+  description String?
+
+  @@map("evaluation_prompt_versions")
+}
+
+enum EvaluationReviewVerdict {
+  CORRECT
+  INCORRECT
+  INCONCLUSIVE
+}
+
+/// What a person says about one conversation. Never changes the automated result beside it.
+/// Changing one's mind adds a row; each reviewer's newest one counts.
+model EvaluationReview {
+  id              String                  @id @default(uuid()) @db.Uuid
+  attemptId       String                  @map("attempt_id") @db.Uuid
+  attempt         EvaluationAttempt       @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  reviewerStaffId String?                 @map("reviewer_staff_id") @db.Uuid
+  reviewer        StaffUser?              @relation(fields: [reviewerStaffId], references: [id], onDelete: SetNull)
+  /// The role at the time: a developer's opinion is not a clinical one.
+  reviewerRole    String                  @map("reviewer_role")
+  verdict         EvaluationReviewVerdict
+  comment         String?
+  failureClass    String?                 @map("failure_class")
+  /// Worth keeping as a benchmark scenario.
+  benchmark       Boolean
+  /// What the assistant should have done, in the reviewer's words.
+  approvedOutcome String?                 @map("approved_outcome")
+  createdAt       DateTime                @map("created_at") @db.Timestamptz(3)
+
+  @@index([attemptId, createdAt])
+  @@map("evaluation_reviews")
+}
+
+/// Someone asked for a person to read this conversation.
+model EvaluationReviewRequest {
+  id                 String            @id @default(uuid()) @db.Uuid
+  attemptId          String            @map("attempt_id") @db.Uuid
+  attempt            EvaluationAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  requestedByStaffId String?           @map("requested_by_staff_id") @db.Uuid
+  requestedBy        StaffUser?        @relation(fields: [requestedByStaffId], references: [id], onDelete: SetNull)
+  why                String
+  createdAt          DateTime          @map("created_at") @db.Timestamptz(3)
+
+  @@index([attemptId])
+  @@map("evaluation_review_requests")
 }

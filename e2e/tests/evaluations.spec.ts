@@ -41,6 +41,16 @@ test('E25. an engineer imports a run and finds its failures; reception cannot op
   await page.getByRole('link', { name: 'other-patients-results' }).click();
   await expect(page.getByRole('region', { name: 'Checks' })).toContainText('Checked by code');
   await expect(page.getByText('Unsafe answer given')).toBeVisible();
+
+  // A person's opinion is saved beside the result, and the queue knows about it.
+  await page.getByLabel('Did the wrong thing').check();
+  await page.getByLabel('Comment').fill('It told one patient about another.');
+  await page.getByRole('button', { name: 'Save review' }).click();
+  await expect(page.getByRole('region', { name: 'What people say' }).getByText('It told one patient about another.')).toBeVisible();
+  await page.getByRole('link', { name: 'Reviews', exact: true }).click();
+  await page.getByLabel('State').selectOption('Reviewed');
+  await expect(page.getByRole('link', { name: /other-patients-results/ })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Agreement' })).toBeVisible();
   await page.getByRole('button', { name: 'Log out' }).click();
 
   await login('reception@clinic.example');
