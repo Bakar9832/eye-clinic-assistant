@@ -30,6 +30,21 @@ The rest is live too: the [front page](https://eye-clinic-assistant.vercel.app) 
 
 The screenshots are taken by a Playwright script (`e2e/screens/capture.spec.ts`) against the seeded test database, so they show made-up patients only.
 
+## Where the project stands
+
+*December 2026*
+
+**Built:** everything listed under "What it does", with automated tests on every push. That covers booking through chat or the calendar, results, care plans, voice input, the staff app with roles and an audit log, and a dashboard for the assistant's test results.
+
+**Measured:** on its last complete test run the assistant passed 69 of 74 scripted conversations (93%), using a local model. [What failed and what was fixed](#evals).
+
+**Next:**
+- Repeat the full run on the fixed version, and run the same 74 conversations on the Gemini model the live site uses
+- Make every answer about a medicine's dose point to the doctor, a pharmacist or staff
+- Stop the same question from reaching staff twice
+
+It is a portfolio project with made-up data, not a product in use at a clinic. The gaps are under [Known limitations](#known-limitations).
+
 ## What it does
 
 **For patients**
@@ -61,6 +76,8 @@ These rules live in code, not in the prompt, so the model cannot talk its way ar
 |---|---|
 | The model never decides who the patient is. Identity comes from a signed, short-lived token, attached on the server. | MCP server |
 | Booking rules (complete profile, one appointment per day, a limit on changes in a short window, no double booking) are checked for every booking, whether it comes from chat, the calendar or a button. | `BookingService` + a database exclusion constraint |
+| When a booking is refused because the patient already has a visit that day, the assistant can't move or cancel anything until the patient replies. | MCP server |
+| To book or move a visit, the assistant must send the weekday as well as the date. If they don't match ("Friday", but the date is a Thursday), nothing is booked or moved. | MCP server |
 | Urgent eye symptoms are spotted before the model runs. The conversation is flagged and staff are alerted. | API guardrail, before the model call |
 | The doctor's note never reaches the model. The assistant only sees an outcome code and shows the note as a card. | Tool design |
 | Conversations that go round in circles are detected, and the patient is offered a call-back. | API guardrail |
@@ -260,7 +277,7 @@ cd web;   npm run dev
 
 ## Known limitations
 
-- Hosted on free tiers, so the first request after a quiet period can take about a minute.
+- Hosted on free tiers, so the first request after a quiet period can take about a minute. A scheduled job is meant to keep the server awake in the daytime, but GitHub runs it only a few times a day instead of every 10 minutes.
 - The urgent-symptom check matches keywords and does not understand grammar ("I don't have sudden vision loss" still matches). This is deliberate: a false alarm is safer than a missed one.
 - The 93% above is for a local model. The live site runs a Gemini model, which has not been tested on these 74 cases.
 - The latest fixes were checked on some of the same cases they were written for, so a higher score on the next run would partly reflect that.
