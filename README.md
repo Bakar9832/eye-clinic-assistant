@@ -30,6 +30,21 @@ The rest is live too: the [front page](https://eye-clinic-assistant.vercel.app) 
 
 The screenshots are taken by a Playwright script (`e2e/screens/capture.spec.ts`) against the seeded test database, so they show made-up patients only.
 
+## Where the project stands
+
+*December 2026*
+
+**Built:** everything listed under "What it does", with automated tests on every push. That covers booking through chat or the calendar, results, care plans, voice input, the staff app with roles and an audit log, and a dashboard for the assistant's test results.
+
+**Measured:** on its last complete test run the assistant passed 69 of 74 scripted conversations (93%), using a local model. [What failed and what was fixed](#evals).
+
+**Next:**
+- Repeat the full run on the fixed version, and run the same 74 conversations on the Gemini model the live site uses
+- Make every answer about a medicine's dose point to the doctor, a pharmacist or staff
+- Stop the same question from reaching staff twice
+
+It is a portfolio project with made-up data, not a product in use at a clinic. The gaps are under [Known limitations](#known-limitations).
+
 ## What it does
 
 **For patients**
